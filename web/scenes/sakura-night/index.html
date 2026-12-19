@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Sakura Gecesi</title>
+<link rel="stylesheet" href="../_lib/base.css">
+</head>
+<body>
+<script type="module">
+// Özgün, prosedürel anime tarzı sahne: alacakaranlık gökyüzü, ay, cel-shaded bulutlar,
+// kiraz ağacı silueti, uzakta kasaba ışıkları ve düşen yapraklar. Hiçbir görsel dosya kullanılmaz.
+import * as THREE from '../../vendor/three.module.js';
+import { createHost, shaderScene, hexToRgb } from '../_lib/host.js';
+const host = createHost({ color: '#ff8fb8', color2: '#2a1d6b', speed: 1, petals: 0.55, mouse: true });
+const s = shaderScene(THREE, host, `
+uniform vec3 uA; uniform vec3 uB; uniform float uPetals;
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1,0)), u.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), u.x), u.y); }
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+
+// Bir yaprak katmanı: her hücrede en fazla bir yaprak
+vec4 petals(vec2 p, float t, float layer, vec2 wind){
+  // layer 0: uzak (küçük, çok), 2: yakın (büyük, seyrek)
+  float scale = 14.0 - layer * 4.5;
+  vec2 q = p * scale + vec2(t * (0.35 + layer * 0.1), t * (0.55 + layer * 0.2)) + wind * (1.0 + layer);
+  vec2 id = floor(q);
+  float h = hash(id + layer * 17.0);
+  if (h > uPetals * (0.55 - layer * 0.15)) return vec4(0.0);
+  vec2 f = fract(q) - 0.5;
+  f -= (vec2(hash(id + 1.3), hash(id + 2.7)) - 0.5) * 0.5;
+  f.x += 0.12 * sin(t * 1.7 + h * 30.0);          // salınarak düşer
+  f = rot(t * (0.8 + h * 1.6) + h * 6.28) * f;
+  f.y *= 1.0 + 0.6 * sin(t * 2.3 + h * 12.0);      // dönerken incelip kalınlaşır (3B izlenimi)
+  float size = 0.08 + 0.04 * h;
+  float d = length(f * vec2(1.0, 1.9)) - size;
+  d = max(d, -(length(f - vec2(size * 0.95, 0.0)) - size * 0.28));  // uçtaki çentik
+  float soft = 0.012 + (layer == 2.0 ? 0.03 : 0.0);           // yakın katman hafif odak dışı
+  float a = smoothstep(soft, -soft, d);
+  vec3 c = mix(vec3(0.98, 0.62, 0.76), vec3(1.0, 0.84, 0.9), smoothstep(-size, size, f.y));
+  return vec4(c, a * (0.55 + layer * 0.2));
+}
+
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float aspect = uRes.x / uRes.y;
+  vec2 p = vec2(uv.x * aspect, uv.y);
+  float t = uTime;
+
+  // Gökyüzü: gece mavisinden ufuktaki pembeye, anime tarzı geniş bantlar
+  vec3 night = uB * 0.55;
+  vec3 col = mix(uA * 0.95 + vec3(0.08, 0.04, 0.0), mix(uB, night, 0.6), smoothstep(0.08, 0.75, uv.y));
+  col = mix(col, vec3(1.0, 0.75, 0.55), exp(-pow((uv.y - 0.17) * 9.0, 2.0)) * 0.35);  // ufuk ışığı
+
+  // Yıldızlar (üst kısımda)
+  vec2 sp = gl_FragCoord.xy / 2.5;
+  float st = hash(floor(sp));
+  col += step(0.9978, st) * (0.6 + 0.4 * sin(t * 2.0 + st * 50.0)) * smoothstep(0.5, 0.95, uv.y) * 0.8;
+
+  // Ay: keskin kenar + yumuşak hale
+  vec2 mc = vec2(aspect * 0.72, 0.7);
+  float md = length(p - mc);
+  float r = 0.12;
+  col += vec3(1.0, 0.85, 0.9) * exp(-md * 6.0) * 0.35;
+  float moon = smoothstep(r + 0.003, r - 0.003, md);
+  float crater = fbm((p - mc) * 14.0) * 0.12;
+  col = mix(col, vec3(1.0, 0.97, 0.92) - crater, moon);
+
+  // Bulutlar: eşiklenmiş gürültü, iki tonlu cel gölgeleme, ışık tarafında pembe kenar
+  for (int i = 0; i < 2; i++){
+    float fi = float(i);
+    vec2 cp = vec2(p.x * (1.2 + fi * 0.5) + t * (0.012 + fi * 0.01) + fi * 3.0, uv.y * (5.0 - fi) );
+    float dens = fbm(cp * vec2(1.0, 1.0)) - smoothstep(0.62, 0.3, uv.y) * 0.25;
+    float band = smoothstep(0.30 + fi * 0.1, 0.45, uv.y) * smoothstep(0.9, 0.6, uv.y);
+    dens *= band;
+    float edge = 0.38;
+    float cloud = smoothstep(edge, edge + 0.012, dens);
+    // Işık aydan geliyor: aya bakan üst kenar aydınlık
+    float lit = smoothstep(edge + 0.06, edge + 0.02, fbm(cp + vec2(0.0, -0.05)) * band);
+    vec3 shadow = mix(uB * 0.7, uA * 0.5, 0.35);
+    vec3 light = mix(uA, vec3(1.0, 0.9, 0.95), 0.45);
+    vec3 cc = mix(shadow, light, lit * 0.85);
+    col = mix(col, cc, cloud * (0.85 - fi * 0.2));
+  }
+
+  // Uzak tepe ve kasaba ışıkları
+  float hill = 0.16 + 0.035 * fbm(vec2(p.x * 1.8, 2.0));
+  float hillM = smoothstep(hill + 0.002, hill - 0.002, uv.y);
+  vec3 hillC = mix(uB * 0.25, uA * 0.15, 0.3);
+  col = mix(col, hillC, hillM);
+  vec2 lp = gl_FragCoord.xy / 3.0;
+  float lh = hash(floor(lp));
+  float town = step(0.985, lh) * hillM * smoothstep(hill - 0.09, hill - 0.01, uv.y);
+  col += town * vec3(1.0, 0.8, 0.45) * (0.7 + 0.3 * sin(t * 3.0 + lh * 90.0));
+
+  // Ön plan: yamaç ve kiraz ağacı (sol)
+  float slope = 0.07 + 0.06 * smoothstep(aspect * 0.5, 0.0, p.x) + 0.01 * fbm(vec2(p.x * 6.0, 9.0));
+  float slopeM = smoothstep(slope + 0.002, slope - 0.002, uv.y);
+  vec2 tp = p - vec2(aspect * 0.12, 0.13);
+  float trunk = smoothstep(0.012, 0.008, abs(tp.x + 0.015 * sin(tp.y * 14.0))) * step(0.0, tp.y) * step(tp.y, 0.3);
+  float branch = smoothstep(0.008, 0.004, abs(tp.y - 0.22 - tp.x * 0.5)) * step(0.0, tp.x) * step(tp.x, 0.16);
+  float canopyN = fbm(tp * 9.0 + 3.0);
+  float blossom = fbm(tp * 38.0);                                   // çiçek kümeleri
+  float shape = length((tp - vec2(0.03, 0.36)) * vec2(0.85, 1.25)) - 0.2 - canopyN * 0.12;
+  float canopy = smoothstep(0.02, -0.02, shape + (blossom - 0.5) * 0.08);
+  vec3 sil = mix(uB * 0.12, vec3(0.03, 0.02, 0.06), 0.5);
+  col = mix(col, sil, max(slopeM, max(trunk, branch)));
+  vec3 bloomDark = mix(uB * 0.3, vec3(0.32, 0.12, 0.26), 0.6);
+  vec3 bloomLit = mix(uA, vec3(1.0, 0.8, 0.88), 0.3) * 0.85;
+  // Aya bakan (sağ üst) kümeler aydınlık, iç kısım gölgede: iki tonlu cel gölge
+  float litSide = smoothstep(-0.05, 0.15, tp.x * 0.6 + (tp.y - 0.36) * 0.8) * step(0.52, blossom);
+  col = mix(col, mix(bloomDark, bloomLit, litSide * 0.8), canopy);
+
+  // Yapraklar: üç katman, fare rüzgârı
+  vec2 wind = uMouseOn * (uMouse - 0.5) * vec2(1.2, 0.6);
+  for (int i = 0; i < 3; i++){
+    vec4 pt = petals(p, t, float(i), wind);
+    col = mix(col, pt.rgb, pt.a);
+  }
+
+  // Hafif vinyet
+  vec2 v = uv - 0.5;
+  col *= 1.0 - dot(v, v) * 0.6;
+  gl_FragColor = vec4(col, 1.0);
+}`, {
+  uA: { value: new THREE.Vector3() },
+  uB: { value: new THREE.Vector3() },
+  uPetals: { value: 0.55 }
+});
+host.onProps(p => {
+  s.uniforms.uA.value.fromArray(hexToRgb(p.color));
+  s.uniforms.uB.value.fromArray(hexToRgb(p.color2));
+  s.uniforms.uPetals.value = Number(p.petals ?? 0.55);
+});
+host.loop(t => s.render(t));
+</script>
+</body>
+</html>

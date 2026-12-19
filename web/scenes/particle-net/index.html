@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Parçacık Ağı</title>
+<link rel="stylesheet" href="../_lib/base.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import { createHost, hexToRgb } from '../_lib/host.js';
+
+const host = createHost({ color: '#59e1ff', color2: '#0b1024', speed: 1, density: 1, links: 1, mouse: true });
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+
+let W = 0, H = 0, dpr = 1;
+let nodes = [];
+
+function resize() {
+  dpr = host.pixelRatio();
+  W = canvas.width = Math.round(innerWidth * dpr);
+  H = canvas.height = Math.round(innerHeight * dpr);
+  seed();
+}
+
+function seed() {
+  const area = (W * H) / (dpr * dpr);
+  const count = Math.round(Math.min(420, area / 9000) * (Number(host.props.density) || 1));
+  while (nodes.length < count) {
+    nodes.push({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4,
+      r: (1.2 + Math.random() * 2.2) * dpr, z: Math.random()
+    });
+  }
+  nodes.length = count;
+}
+
+host.onProps(() => { if (W) seed(); });
+addEventListener('resize', resize);
+resize();
+
+// Izgara ile komşu arama: yüzlerce noktada bile hafif
+const cells = new Map();
+
+host.loop((t, dt) => {
+  const p = host.props;
+  const [r, g, b] = hexToRgb(p.color).map(v => Math.round(v * 255));
+  const bg = p.color2 || '#0b1024';
+  const speed = Number(p.speed) || 1;
+  const linkDist = 140 * dpr * (Number(p.links) || 1);
+  const m = host.mouse;
+  const mx = m.x * W, my = m.y * H;
+  const inf = m.influence;
+
+  const grad = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.75);
+  grad.addColorStop(0, bg);
+  grad.addColorStop(1, '#000');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  const step = dt * 60 * speed;
+  cells.clear();
+  for (const n of nodes) {
+    // İmleç: yakın noktaları iter, biraz uzaktakileri çeker
+    if (inf > 0.01) {
+      const dx = n.x - mx, dy = n.y - my;
+      const d2 = dx * dx + dy * dy;
+      const R = 180 * dpr;
+      if (d2 < R * R && d2 > 1) {
+        const d = Math.sqrt(d2);
+        const f = (1 - d / R) * 1.6 * inf * (m.down ? -1.5 : 1);
+        n.vx += (dx / d) * f * 0.08;
+        n.vy += (dy / d) * f * 0.08;
+      }
+    }
+    n.vx *= 0.985; n.vy *= 0.985;
+    n.vx += (Math.random() - 0.5) * 0.01; n.vy += (Math.random() - 0.5) * 0.01;
+    n.x += n.vx * step * (0.4 + n.z); n.y += n.vy * step * (0.4 + n.z);
+    if (n.x < 0) n.x += W; else if (n.x > W) n.x -= W;
+    if (n.y < 0) n.y += H; else if (n.y > H) n.y -= H;
+    const key = ((n.x / linkDist) | 0) + ',' + ((n.y / linkDist) | 0);
+    let list = cells.get(key);
+    if (!list) cells.set(key, list = []);
+    list.push(n);
+  }
+
+  ctx.lineWidth = 1.25 * dpr;
+  for (const n of nodes) {
+    const cx = (n.x / linkDist) | 0, cy = (n.y / linkDist) | 0;
+    for (let ox = 0; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      if (ox === 0 && oy < 0) continue;
+      const list = cells.get((cx + ox) + ',' + (cy + oy));
+      if (!list) continue;
+      for (const o of list) {
+        if (o === n || (ox === 0 && oy === 0 && o.x < n.x)) continue;
+        const dx = o.x - n.x, dy = o.y - n.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > linkDist * linkDist) continue;
+        const a = (1 - Math.sqrt(d2) / linkDist) * 0.8;
+        ctx.strokeStyle = `rgba(${r},${g},${b},${a.toFixed(3)})`;
+        ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(o.x, o.y); ctx.stroke();
+      }
+    }
+    // İmlece bağlantı
+    if (inf > 0.01) {
+      const dx = mx - n.x, dy = my - n.y, d2 = dx * dx + dy * dy;
+      const R = linkDist * 1.4;
+      if (d2 < R * R) {
+        ctx.strokeStyle = `rgba(${r},${g},${b},${((1 - Math.sqrt(d2) / R) * 0.7 * inf).toFixed(3)})`;
+        ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(mx, my); ctx.stroke();
+      }
+    }
+  }
+
+  for (const n of nodes) {
+    ctx.fillStyle = `rgba(${r},${g},${b},${(0.45 + n.z * 0.55).toFixed(2)})`;
+    ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill();
+  }
+});
+</script>
+</body>
+</html>

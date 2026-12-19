@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Yağmurlu Cam</title>
+<link rel="stylesheet" href="../_lib/base.css">
+</head>
+<body>
+<script type="module">
+import * as THREE from '../../vendor/three.module.js';
+import { createHost, shaderScene, hexToRgb } from '../_lib/host.js';
+
+const host = createHost({ color: '#ff9e57', color2: '#4d7cff', speed: 1, rain: 1, mouse: true });
+
+const s = shaderScene(THREE, host, `
+uniform vec3 uA; uniform vec3 uB; uniform float uRain;
+
+float h21(vec2 p){ p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
+vec2 h22(vec2 p){ float n = h21(p); return vec2(n, h21(p + n)); }
+
+// Bulanık şehir ışıkları (bokeh)
+vec3 city(vec2 uv, float blur){
+  vec3 col = mix(vec3(0.02, 0.025, 0.05), vec3(0.06, 0.05, 0.09), uv.y);
+  for (int L = 0; L < 3; L++){
+    float fl = float(L);
+    float scale = 5.0 + fl * 4.0;
+    vec2 g = uv * scale + vec2(fl * 7.3, 0.0);
+    vec2 id = floor(g);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++){
+      vec2 cid = id + vec2(x, y);
+      vec2 r = h22(cid + fl * 13.1);
+      if (r.x < 0.35) continue;
+      vec2 c = cid + 0.5 + (r - 0.5) * 0.8;
+      float rad = (0.25 + r.y * 0.35);
+      float d = length(g - c);
+      float soft = mix(0.04, rad * 0.9, blur);
+      float a = smoothstep(rad, rad - soft, d) * (0.25 + 0.5 * r.y) / (1.0 + fl * 0.6);
+      vec3 lc = mix(uA, uB, step(0.5, fract(r.x * 7.0 + r.y)));
+      col += lc * a * smoothstep(1.05, 0.1, uv.y + fl * 0.1);
+    }
+  }
+  return col;
+}
+
+// Akan damlalar: dönüş -> xy = kırılma ofseti, z = maske
+vec3 drops(vec2 uv, float t, float clearMask){
+  vec2 off = vec2(0.0); float mask = 0.0;
+  // Akan büyük damlalar
+  vec2 a = vec2(6.0, 1.2);
+  vec2 g = uv * a; g.y += t * 0.05;
+  vec2 id = floor(g);
+  vec2 st = fract(g) - vec2(0.5, 0.0);
+  float n = h21(id);
+  float fall = fract(t * (0.08 + n * 0.08) + n);
+  float y = 1.0 - fall;  y = y + sin(y * 20.0 + n * 6.0) * 0.01;
+  float x = (n - 0.5) * 0.6 + sin(t * 0.7 + n * 30.0 + y * 8.0) * 0.05;
+  vec2 dp = (st - vec2(x, y)) * a.yx / a.y * vec2(1.0, 0.85);
+  float d = length(dp);
+  float m1 = smoothstep(0.09, 0.07, d) * step(0.15, n);
+  off += dp * 4.0 * m1; mask += m1;
+  // İz damlacıkları
+  float trail = smoothstep(0.03, 0.0, abs(st.x - x)) * smoothstep(-0.02, 0.02, st.y - y) * (1.0 - fall);
+  vec2 tg = fract(vec2(st.x, st.y * 8.0)) - 0.5;
+  float td = length((vec2(st.x - x, fract(st.y * 8.0) - 0.5)) * vec2(1.0, 0.125) * 8.0);
+  float m2 = smoothstep(0.35, 0.25, td) * trail * step(0.15, n);
+  off += vec2(st.x - x, 0.0) * 6.0 * m2; mask += m2 * 0.6;
+  // Duran küçük damlalar
+  vec2 g2 = uv * 32.0;
+  vec2 id2 = floor(g2);
+  vec2 r2 = h22(id2);
+  vec2 sp = fract(g2) - 0.5 - (r2 - 0.5) * 0.6;
+  float life = fract(t * 0.25 + r2.x * 5.0);
+  float m3 = smoothstep(0.22, 0.12, length(sp)) * step(0.55, r2.y) * smoothstep(1.0, 0.6, life) * smoothstep(0.0, 0.1, life);
+  off += sp * 1.2 * m3; mask += m3;
+  float k = uRain * (1.0 - clearMask);
+  return vec3(off * k, clamp(mask, 0.0, 1.0) * k);
+}
+
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float aspect = uRes.x / uRes.y;
+  vec2 auv = vec2(uv.x * aspect, uv.y);
+  float t = uTime;
+
+  // İmlecin çevresi silinmiş cam gibi temizlenir
+  vec2 m = vec2(uMouse.x * aspect, uMouse.y);
+  float clearMask = smoothstep(0.22, 0.08, length(auv - m)) * uMouseOn;
+
+  vec3 dr = drops(auv, t, clearMask);
+  float blur = mix(1.0, 0.25, max(dr.z, clearMask));
+  vec3 col = city(auv + dr.xy * 0.08, blur);
+  // Buğu
+  col = mix(col, col * 0.75 + vec3(0.03, 0.035, 0.05), (1.0 - max(dr.z, clearMask)) * 0.45);
+  col += dr.z * 0.03;
+
+  vec2 v = uv - 0.5;
+  col *= 1.0 - dot(v, v) * 0.7;
+  gl_FragColor = vec4(pow(col, vec3(0.9)), 1.0);
+}`, {
+  uA: { value: new THREE.Vector3() },
+  uB: { value: new THREE.Vector3() },
+  uRain: { value: 1 }
+});
+
+host.onProps(p => {
+  s.uniforms.uA.value.fromArray(hexToRgb(p.color));
+  s.uniforms.uB.value.fromArray(hexToRgb(p.color2));
+  s.uniforms.uRain.value = Number(p.rain) ?? 1;
+});
+
+host.loop(t => s.render(t));
+</script>
+</body>
+</html>

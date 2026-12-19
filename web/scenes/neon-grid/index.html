@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Neon Ufuk</title>
+<link rel="stylesheet" href="../_lib/base.css">
+</head>
+<body>
+<script type="module">
+import * as THREE from '../../vendor/three.module.js';
+import { createHost, shaderScene, hexToRgb } from '../_lib/host.js';
+
+const host = createHost({ color: '#ff3fa4', color2: '#ffd25c', speed: 1, glow: 1, mountains: true, mouse: true });
+
+const s = shaderScene(THREE, host, `
+uniform vec3 uGrid; uniform vec3 uSun; uniform float uGlow; uniform float uMountains;
+
+float hash(float n){ return fract(sin(n) * 43758.5453); }
+float noise(float x){ float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float aspect = uRes.x / uRes.y;
+  float look = (uMouse.x - 0.5) * 0.35 * uMouseOn;
+  float horizon = 0.42 + (uMouse.y - 0.5) * 0.08 * uMouseOn;
+  vec2 p = vec2((uv.x - 0.5) * aspect + look, uv.y);
+
+  vec3 col;
+  if (uv.y < horizon) {
+    // Zemin: perspektif ızgara
+    float depth = 0.35 / (horizon - uv.y);
+    vec2 g = vec2(p.x * depth * 2.2, depth + uTime * 1.4);
+    vec2 gl = abs(fract(g) - 0.5);
+    float w = 0.02 * depth;                      // uzakta çizgiler incelir
+    float line = max(smoothstep(w + 0.02, w, gl.x), smoothstep(w * 1.2 + 0.02, w * 1.2, gl.y));
+    float fade = exp(-depth * 0.09);
+    col = vec3(0.02, 0.0, 0.05) + uGrid * line * fade * 1.3 * uGlow;
+    col += uGrid * 0.25 * exp(-(horizon - uv.y) * 14.0) * uGlow; // ufuk parıltısı
+  } else {
+    float h = uv.y - horizon;
+    col = mix(vec3(0.09, 0.01, 0.16), vec3(0.01, 0.0, 0.04), smoothstep(0.0, 0.55, h));
+    // Güneş
+    vec2 sc = vec2(p.x, h - 0.2);
+    float r = length(sc);
+    float sun = smoothstep(0.205, 0.2, r);
+    float stripes = step(0.0, sin((h - 0.03) * 160.0 - uTime * 2.0) + (h - 0.08) * 22.0);
+    sun *= h > 0.2 ? 1.0 : stripes;
+    vec3 sunCol = mix(uGrid, uSun, smoothstep(0.0, 0.4, h));
+    col += sunCol * sun;
+    col += sunCol * 0.35 * exp(-r * 4.5) * uGlow;
+    // Dağlar
+    float m = 0.06 + 0.11 * noise(p.x * 3.0 + 4.0) + 0.04 * noise(p.x * 11.0);
+    m *= smoothstep(0.75, 0.15, abs(p.x));
+    float mountain = step(h, m) * uMountains;
+    float edge = smoothstep(0.006, 0.0, abs(h - m)) * uMountains;
+    col = mix(col, vec3(0.03, 0.0, 0.06), mountain);
+    col += uGrid * edge * 0.9 * uGlow;
+    // Yıldızlar
+    vec2 sp = floor(gl_FragCoord.xy / 2.0);
+    float st = fract(sin(dot(sp, vec2(12.9898, 78.233))) * 43758.5453);
+    col += step(0.998, st) * smoothstep(0.1, 0.5, h) * (1.0 - sun) * 0.7;
+  }
+
+  // Tarama çizgileri ve vinyet
+  col *= 0.93 + 0.07 * sin(gl_FragCoord.y * 1.5);
+  vec2 v = uv - 0.5;
+  col *= 1.0 - dot(v, v) * 0.9;
+  gl_FragColor = vec4(col, 1.0);
+}`, {
+  uGrid: { value: new THREE.Vector3() },
+  uSun: { value: new THREE.Vector3() },
+  uGlow: { value: 1 },
+  uMountains: { value: 1 }
+});
+
+host.onProps(p => {
+  s.uniforms.uGrid.value.fromArray(hexToRgb(p.color));
+  s.uniforms.uSun.value.fromArray(hexToRgb(p.color2));
+  s.uniforms.uGlow.value = Number(p.glow) || 1;
+  s.uniforms.uMountains.value = p.mountains === false ? 0 : 1;
+});
+
+host.loop(t => s.render(t));
+</script>
+</body>
+</html>

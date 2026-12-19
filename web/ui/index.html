@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveWall</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="booting">
+  <canvas id="bg" aria-hidden="true"></canvas>
+
+  <!-- Çerçevesiz pencere için kenar tutamakları (WMSZ_* yönleri) -->
+  <div class="grip" data-dir="3" style="--g:top"></div>
+  <div class="grip" data-dir="6" style="--g:bottom"></div>
+  <div class="grip" data-dir="1" style="--g:left"></div>
+  <div class="grip" data-dir="2" style="--g:right"></div>
+  <div class="grip corner" data-dir="4" style="--g:tl"></div>
+  <div class="grip corner" data-dir="5" style="--g:tr"></div>
+  <div class="grip corner" data-dir="7" style="--g:bl"></div>
+  <div class="grip corner" data-dir="8" style="--g:br"></div>
+
+  <header class="titlebar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs><rect x="3" y="6" width="26" height="17" rx="4" fill="none" stroke="url(#lg)" stroke-width="2.4"/><path d="M7 19 13 13l4 4 3-3 5 5" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M11 27h10" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span>LiveWall</span>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Bölümler">
+      <button role="tab" data-tab="installed" aria-selected="true">Yüklü</button>
+      <button role="tab" data-tab="discover" aria-selected="false" tabindex="-1">Keşfet</button>
+      <button role="tab" data-tab="online" aria-selected="false" tabindex="-1">Atölye</button>
+      <button role="tab" data-tab="playlists" aria-selected="false" tabindex="-1">Oynatma listeleri</button>
+      <button role="tab" data-tab="settings" aria-selected="false" tabindex="-1">Ayarlar</button>
+      <span class="tab-ink" aria-hidden="true"></span>
+    </nav>
+    <div class="monitors" id="monitors" role="radiogroup" aria-label="Hedef monitör"></div>
+    <div class="winbtns">
+      <button data-win="min" title="Simge durumuna küçült" aria-label="Küçült"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button data-win="max" title="Büyüt" aria-label="Büyüt"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg></button>
+      <button data-win="close" class="close" title="Kapat (LiveWall tepside çalışmaya devam eder)" aria-label="Kapat"><svg viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= Yüklü ================= -->
+    <section class="page" id="page-installed" data-page="installed">
+      <div class="browser">
+        <div class="toolbar">
+          <label class="search">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></svg>
+            <input id="search" type="search" placeholder="Kütüphanede ara" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="chips" id="kind-filter" role="radiogroup" aria-label="Tür">
+            <button data-kind="all" aria-checked="true" role="radio">Tümü</button>
+            <button data-kind="scene" role="radio">Sahne</button>
+            <button data-kind="video" role="radio">Video</button>
+            <button data-kind="image" role="radio">Resim</button>
+            <button data-kind="web" role="radio">Web</button>
+          </div>
+          <label class="select">
+            <span class="sr">Sıralama</span>
+            <select id="sort">
+              <option value="name">Ada göre</option>
+              <option value="added">Son eklenen</option>
+              <option value="kind">Türe göre</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid-scroll">
+          <div class="grid" id="grid"></div>
+          <div class="empty" id="empty" hidden></div>
+        </div>
+      </div>
+      <aside class="detail" id="detail" aria-live="polite"></aside>
+    </section>
+
+    <!-- ================= Keşfet ================= -->
+    <section class="page" id="page-discover" data-page="discover" hidden>
+      <div class="discover-scroll">
+        <div class="showcase" id="showcase"></div>
+        <div class="discover-list">
+          <div class="list-head">
+            <h2>Tüm sahneler</h2>
+            <div class="chips" id="tag-filter" role="radiogroup" aria-label="Etiket"></div>
+          </div>
+          <div class="grid" id="scene-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Çevrimiçi kütüphane ================= -->
+    <section class="page" id="page-online" data-page="online" hidden>
+      <div class="steam-page">
+        <header class="steam-head">
+          <div class="steam-nav">
+            <button id="st-back" title="Geri" aria-label="Geri" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+            <button id="st-forward" title="İleri" aria-label="İleri" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+            <button id="st-reload" title="Yenile" aria-label="Yenile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/> <path d="M21 3v5h-5"/> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/> <path d="M8 16H3v5"/></svg></button>
+            <button id="st-home" title="Atölye ana sayfası" aria-label="Atölye ana sayfası"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/> <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+          </div>
+          <div class="steam-title"><strong id="st-title">Steam Atölyesi</strong>
+            <small>Steam'e giriş yapıp "Abone ol"a bas: Steam indirir, LiveWall kütüphanene ekler.</small></div>
+          <button class="btn ghost" id="steam-import" title="Daha önce abone olduğun video ve web öğelerini ekler">İndirilenleri içe aktar</button>
+          <button class="btn ghost" id="st-ext" title="Bu sayfayı tarayıcıda aç"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/> <path d="M10 14 21 3"/> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></button>
+          <span class="steam-progress" id="st-progress"></span>
+        </header>
+        <div class="steam-host" id="steam-host"><p>Steam Atölyesi yükleniyor…</p></div>
+      </div>
+    </section>
+
+    <!-- ================= Oynatma listeleri ================= -->
+    <section class="page" id="page-playlists" data-page="playlists" hidden>
+      <div class="pl-side">
+        <button class="btn primary block" id="pl-new">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+          Yeni liste
+        </button>
+        <div class="pl-list" id="pl-list"></div>
+      </div>
+      <div class="pl-editor" id="pl-editor"></div>
+    </section>
+
+    <!-- ================= Ayarlar ================= -->
+    <section class="page" id="page-settings" data-page="settings" hidden>
+      <div class="settings" id="settings"></div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <div class="status" id="status"><span class="dot"></span><span class="text">Bağlanıyor</span></div>
+    <div class="music" id="music" hidden>
+      <button class="music-toggle" id="music-toggle" aria-label="Müziği çal"></button>
+      <button class="music-title" id="music-title" title="Müzik ayarları"></button>
+      <button class="music-step" id="music-prev" title="Önceki parça" aria-label="Önceki parça"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/> <path d="M3 20V4"/></svg></button>
+      <button class="music-step" id="music-next" title="Sonraki parça" aria-label="Sonraki parça"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4v16"/> <path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/></svg></button>
+    </div>
+    <div class="status-actions">
+      <button class="btn ghost" id="add-file">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>Dosya ekle
+      </button>
+      <button class="btn ghost" id="add-url">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M3.5 10h13M10 3.5c2 2 2.8 4.2 2.8 6.5s-.8 4.5-2.8 6.5M10 3.5C8 5.5 7.2 7.7 7.2 10s.8 4.5 2.8 6.5"/></svg>Web adresi ekle
+      </button>
+      <span class="sep" aria-hidden="true"></span>
+      <button class="btn ghost" id="next" title="Oynatma listesinde sonraki duvar kağıdına geç">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l7 5-7 5zM14.5 5v10"/></svg>Sonraki
+      </button>
+      <button class="btn" id="pause">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg><span>Duraklat</span>
+      </button>
+    </div>
+  </footer>
+
+  <div class="drop-overlay" id="drop" hidden>
+    <div class="drop-card">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8v22M15 21l9 9 9-9M8 36v4h32v-4"/></svg>
+      <strong>Kütüphaneye eklemek için bırak</strong>
+      <span>Video, resim ya da HTML dosyaları</span>
+    </div>
+  </div>
+  <div class="menu" id="menu" role="menu" hidden></div>
+  <div class="modal-backdrop" id="modal" hidden></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

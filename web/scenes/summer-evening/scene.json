@@ -1,0 +1,14 @@
+{
+  "title": "Yaz Akşamı",
+  "order": 10,
+  "description": "Anime tarzı bir yaz akşamı: altın ışıkla aydınlanan dev bir bulut, elektrik telleri ve arada bir ufuktan geçen ışıklı tren. İmleç güneşin parlamasını kaydırır.",
+  "tags": ["Anime", "Shader", "Sakin", "Şehir"],
+  "gradient": ["#2b6fd6", "#ffb35c"],
+  "props": [
+    { "key": "color", "label": "Gün batımı", "type": "color", "default": "#ffb35c" },
+    { "key": "color2", "label": "Gökyüzü", "type": "color", "default": "#2b6fd6" },
+    { "key": "speed", "label": "Hız", "type": "slider", "min": 0.1, "max": 3, "step": 0.05, "default": 1 },
+    { "key": "train", "label": "Tren geçsin", "type": "bool", "default": true },
+    { "key": "mouse", "label": "Fareyi takip et", "type": "bool", "default": true }
+  ]
+}

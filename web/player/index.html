@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>LiveWall oynatıcı</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  video, img {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: none; background: #000;
+  }
+</style>
+</head>
+<body>
+<video id="v" muted playsinline loop preload="auto" disablepictureinpicture></video>
+<img id="i" alt="" decoding="async">
+<script>
+// Masaüstü oynatıcısı. Ayarlar adresin # kısmında (ilk açılış) ve
+// chrome.webview mesajıyla ({type:'player', ...}) gelir.
+const v = document.getElementById('v');
+const img = document.getElementById('i');
+const send = m => { try { chrome.webview.postMessage(m); } catch { /* tarayıcıda deneme */ } };
+let cur = {};
+
+function apply(p) {
+  const el = p.kind === 'image' ? img : v;
+  (p.kind === 'image' ? v : img).style.display = 'none';
+  el.style.display = 'block';
+  el.style.objectFit = p.fit || 'cover';
+
+  if (p.kind === 'image') {
+    if (cur.src !== p.src) {
+      v.removeAttribute('src'); v.load();
+      img.onload = () => send({ type: 'opened', w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => send({ type: 'error', message: 'Resim açılamadı' });
+      img.src = p.src;
+    }
+  } else {
+    if (cur.src !== p.src) {
+      img.removeAttribute('src');
+      v.src = p.src;
+    }
+    // Ses WebView2 tarafında (IsMuted) kapatılır; sayfa sesi açık tutar ki ses düzeyi çalışsın.
+    v.muted = false;
+    v.volume = Math.min(1, Math.max(0, p.volume ?? 0.5));
+    v.playbackRate = p.speed || 1;
+    if (p.paused) v.pause();
+    else v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+  }
+  cur = p;
+}
+
+v.addEventListener('loadedmetadata', () => send({ type: 'opened', w: v.videoWidth, h: v.videoHeight }));
+v.addEventListener('error', () => {
+  // 4 = MEDIA_ERR_SRC_NOT_SUPPORTED: kodek/biçim (ör. HEVC/H.265, WMV) çözülemiyor
+  const unsupported = v.error?.code === 4;
+  send({ type: 'error', message: unsupported
+    ? 'Bu videonun biçimi oynatılamıyor (HEVC/H.265 ya da eski bir kodek olabilir). MP4 (H.264) veya WebM olarak kaydedip tekrar dene.'
+    : 'Video açılamadı: ' + (v.error?.message || 'dosya okunamadı') });
+});
+
+try {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h) apply(JSON.parse(h));
+} catch { /* adres boş */ }
+
+window.chrome?.webview?.addEventListener('message', e => {
+  if (e.data?.type === 'player') apply(e.data);
+});
+</script>
+</body>
+</html>

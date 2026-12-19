@@ -1,0 +1,15 @@
+{
+  "title": "Parçacık Ağı",
+  "order": 6,
+  "description": "Birbirine bağlanan noktalardan canlı bir ağ. İmleç noktaları iter; tıklayınca kendine çeker.",
+  "tags": ["Soyut", "Etkileşimli", "Minimal"],
+  "gradient": ["#0b1024", "#59e1ff"],
+  "props": [
+    { "key": "color", "label": "Çizgi rengi", "type": "color", "default": "#59e1ff" },
+    { "key": "color2", "label": "Arka plan", "type": "color", "default": "#0b1024" },
+    { "key": "speed", "label": "Hız", "type": "slider", "min": 0.1, "max": 3, "step": 0.05, "default": 1 },
+    { "key": "density", "label": "Yoğunluk", "type": "slider", "min": 0.3, "max": 2, "step": 0.05, "default": 1 },
+    { "key": "links", "label": "Bağlantı mesafesi", "type": "slider", "min": 0.5, "max": 1.8, "step": 0.05, "default": 1 },
+    { "key": "mouse", "label": "Fareyi takip et", "type": "bool", "default": true }
+  ]
+}

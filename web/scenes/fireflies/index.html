@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Ateş Böcekleri</title>
+<link rel="stylesheet" href="../_lib/base.css">
+</head>
+<body>
+<script type="module">
+import * as THREE from '../../vendor/three.module.js';
+import { createHost } from '../_lib/host.js';
+
+const host = createHost({ color: '#ffe27a', color2: '#0d2a24', speed: 1, count: 1, mouse: true });
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+camera.position.set(0, 0, 10);
+
+// Arka plan: koyu orman gradyanı + ağaç siluetleri (tek shader düzlemi)
+const bgUniforms = { uTop: { value: new THREE.Color() }, uTime: { value: 0 }, uAspect: { value: 1 } };
+const bg = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: bgUniforms, depthWrite: false, depthTest: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }`,
+  fragmentShader: `
+    uniform vec3 uTop; uniform float uTime; uniform float uAspect; varying vec2 vUv;
+    float h(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
+    // Çam ağacı sırası: her hücrede üçgen bir tepe, yükseklikleri rastgele
+    float pines(float x, float seed){
+      float g = x + seed;
+      float id = floor(g), f = fract(g);
+      float r = h(id + seed);
+      float peak = 1.0 - abs(f - 0.5) * 2.0;
+      // Dallı kenar: tepe çizgisine küçük basamaklar
+      peak -= 0.08 * fract(peak * 5.0);
+      return peak * (0.55 + r * 0.6);
+    }
+    void main(){
+      vec2 uv = vUv;
+      float x = (uv.x - 0.5) * uAspect;
+      vec3 col = mix(uTop * 0.35, uTop * 2.2 + vec3(0.015, 0.02, 0.03), pow(uv.y, 0.9));
+      // Ay ve hale
+      vec2 mp = vec2(x - 0.45 * uAspect * 0.5, uv.y - 0.78);
+      float md = length(mp);
+      col += vec3(0.9, 0.95, 0.85) * smoothstep(0.045, 0.04, md);
+      col += uTop * 3.0 * exp(-md * 6.0) * 0.5 + vec3(0.04) * exp(-md * 3.0);
+      // Uzaktan yakına üç sıra ağaç
+      for (int i = 0; i < 3; i++){
+        float fi = float(i);
+        float scale = 7.0 - fi * 2.2;
+        float base = 0.34 - fi * 0.1;
+        float amp = 0.16 + fi * 0.06;
+        float hgt = base + amp * pines(x * scale, fi * 31.7);
+        float m = smoothstep(hgt + 0.002, hgt - 0.002, uv.y);
+        vec3 lc = mix(uTop * 0.9 + vec3(0.01, 0.015, 0.02), vec3(0.002, 0.004, 0.004), fi / 2.0);
+        col = mix(col, lc, m);
+      }
+      // Yerde hafif sis
+      col += uTop * 0.6 * exp(-uv.y * 9.0);
+      gl_FragColor = vec4(col, 1.0);
+    }`
+}));
+bg.frustumCulled = false;
+scene.add(bg);
+
+const uniforms = { uTime: { value: 0 }, uColor: { value: new THREE.Color() }, uScale: { value: 1 } };
+const mat = new THREE.ShaderMaterial({
+  uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `
+    attribute float aSeed; uniform float uTime; uniform float uScale; varying float vBlink;
+    void main(){
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      vBlink = pow(0.5 + 0.5 * sin(uTime * (1.2 + aSeed * 2.0) + aSeed * 40.0), 3.0);
+      gl_PointSize = (14.0 + 20.0 * vBlink) * uScale * (10.0 / -mv.z);
+    }`,
+  fragmentShader: `
+    uniform vec3 uColor; varying float vBlink;
+    void main(){
+      float d = length(gl_PointCoord - 0.5);
+      float core = smoothstep(0.12, 0.0, d);
+      float halo = smoothstep(0.5, 0.0, d) * 0.35;
+      gl_FragColor = vec4(uColor * (core + halo) * (0.15 + vBlink), 1.0);
+    }`
+});
+
+let points = null, flies = [];
+function build() {
+  const n = Math.round(220 * (Number(host.props.count) || 1));
+  if (points && flies.length === n) return;
+  if (points) { scene.remove(points); points.geometry.dispose(); }
+  flies = Array.from({ length: n }, () => ({
+    p: new THREE.Vector3((Math.random() - 0.5) * 22, (Math.random() - 0.6) * 9, (Math.random() - 0.5) * 10),
+    v: new THREE.Vector3(), seed: Math.random()
+  }));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(Float32Array.from(flies, f => f.seed), 1));
+  points = new THREE.Points(g, mat);
+  points.frustumCulled = false;
+  scene.add(points);
+}
+
+host.onProps(p => {
+  uniforms.uColor.value.set(p.color);
+  bgUniforms.uTop.value.set(p.color2);
+  build();
+});
+
+function resize() {
+  renderer.setPixelRatio(host.pixelRatio());
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  bgUniforms.uAspect.value = camera.aspect;
+  uniforms.uScale.value = renderer.getPixelRatio() * innerHeight / 900;
+}
+addEventListener('resize', resize);
+resize();
+
+const target = new THREE.Vector3();
+host.loop((t, dt) => {
+  uniforms.uTime.value = t;
+  const m = host.mouse;
+  // İmlecin 3D karşılığı (z=0 düzlemi)
+  target.set(m.x * 2 - 1, -(m.y * 2 - 1), 0.5).unproject(camera).sub(camera.position).normalize();
+  target.multiplyScalar(-camera.position.z / target.z).add(camera.position);
+
+  const sp = (Number(host.props.speed) || 1) * dt;
+  const pos = points.geometry.attributes.position.array;
+  for (let i = 0; i < flies.length; i++) {
+    const f = flies[i], p = f.p, s = f.seed * 10;
+    // Yumuşak, kıvrımlı gezinme
+    f.v.x += Math.sin(t * 0.6 + p.y * 0.4 + s) * 0.6 * sp;
+    f.v.y += Math.cos(t * 0.5 + p.x * 0.3 + s) * 0.5 * sp;
+    f.v.z += Math.sin(t * 0.4 + p.x * 0.2 + s * 2) * 0.4 * sp;
+    if (m.influence > 0.01) {
+      const dx = target.x - p.x, dy = target.y - p.y, d = Math.hypot(dx, dy) + 0.5;
+      if (d < 6) { f.v.x += dx / d * 1.6 * m.influence * sp; f.v.y += dy / d * 1.6 * m.influence * sp; }
+    }
+    f.v.multiplyScalar(Math.pow(0.35, dt));
+    p.addScaledVector(f.v, dt);
+    if (p.x < -12) p.x += 24; else if (p.x > 12) p.x -= 24;
+    if (p.y < -6) p.y += 11; else if (p.y > 5) p.y -= 11;
+    p.z = Math.max(-6, Math.min(5, p.z));
+    pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
+  }
+  points.geometry.attributes.position.needsUpdate = true;
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="tr">
+<head><meta charset="utf-8"><title>LiveWall müzik</title><link rel="icon" href="data:,"></head>
+<body>
+<audio id="a" preload="auto"></audio>
+<script>
+// Görünmez müzik çalar. Komutlar C#'tan gelir: load / play / pause / volume.
+// Geçişler yumuşak: parça başında ve duraklatmada ses kısılıp açılır.
+const a = document.getElementById('a');
+const send = m => { try { chrome.webview.postMessage(m); } catch { /* tarayıcıda deneme */ } };
+let target = 0.35;
+let fadeTimer = 0;
+
+function fadeTo(v, ms, done) {
+  clearInterval(fadeTimer);
+  const from = a.volume, start = performance.now();
+  fadeTimer = setInterval(() => {
+    const k = Math.min(1, (performance.now() - start) / ms);
+    a.volume = from + (v - from) * k;
+    if (k >= 1) { clearInterval(fadeTimer); done?.(); }
+  }, 30);
+}
+
+function play() {
+  a.play().then(() => fadeTo(target, 1200)).catch(() => send({ type: 'error' }));
+}
+
+chrome.webview.addEventListener('message', ({ data: m }) => {
+  if (m.cmd === 'load') {
+    target = m.volume;
+    const start = () => {
+      a.src = m.src;
+      a.volume = 0;
+      if (m.play) play();
+    };
+    a.src && !a.paused ? fadeTo(0, 500, start) : start();
+  } else if (m.cmd === 'play') {
+    if (a.src) play();
+  } else if (m.cmd === 'pause') {
+    fadeTo(0, 600, () => a.pause());
+  } else if (m.cmd === 'volume') {
+    target = m.volume;
+    if (!a.paused) fadeTo(target, 150);
+  }
+});
+
+a.addEventListener('ended', () => send({ type: 'ended' }));
+a.addEventListener('playing', () => send({ type: 'playing', value: true }));
+a.addEventListener('pause', () => send({ type: 'playing', value: false }));
+a.addEventListener('error', () => send({ type: 'error' }));
+</script>
+</body>
+</html>

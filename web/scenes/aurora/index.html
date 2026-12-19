@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Kutup Işıkları</title>
+<link rel="stylesheet" href="../_lib/base.css">
+</head>
+<body>
+<script type="module">
+import * as THREE from '../../vendor/three.module.js';
+import { createHost, shaderScene, hexToRgb } from '../_lib/host.js';
+
+const host = createHost({ color: '#3dffb0', color2: '#8a5cff', speed: 1, intensity: 1, stars: true, mouse: true });
+
+const s = shaderScene(THREE, host, `
+uniform vec3 uA; uniform vec3 uB; uniform float uIntensity; uniform float uStars;
+
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1,0)), u.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), u.x), u.y);
+}
+float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+
+void main(){
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float aspect = uRes.x / uRes.y;
+  vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
+  float t = uTime * 0.12;
+
+  // Gökyüzü
+  vec3 col = mix(vec3(0.005, 0.01, 0.03), vec3(0.02, 0.04, 0.09), uv.y);
+
+  // Yıldızlar
+  vec2 sp = gl_FragCoord.xy / 2.0;
+  float st = hash(floor(sp));
+  float tw = 0.6 + 0.4 * sin(uTime * 2.0 + st * 40.0);
+  col += uStars * step(0.9975, st) * tw * smoothstep(0.25, 0.9, uv.y) * 0.9;
+
+  // Fare perdeyi hafifçe iter
+  float push = (uMouse.x - 0.5) * aspect;
+  float mInf = uMouseOn * exp(-pow((p.x - push) * 2.2, 2.0)) * 0.25;
+
+  // Üç katman ışık perdesi
+  for (int i = 0; i < 3; i++){
+    float fi = float(i);
+    float base = 0.52 + fi * 0.1;
+    float wave = fbm(vec2(p.x * (0.9 + fi * 0.3) + t * (1.0 + fi * 0.4), t * 0.6 + fi * 3.1));
+    float y = base + (wave - 0.5) * 0.45 + mInf * (uMouse.y - 0.5);
+    float d = uv.y - y;
+    // Perdenin altı keskin, yukarı doğru uzun ışınlar
+    float curtain = exp(-max(d, 0.0) * (4.0 + fi * 2.0)) * smoothstep(-0.02, 0.01, d);
+    float rays = 0.55 + 0.45 * fbm(vec2(p.x * 9.0 + t * 2.0, fi * 7.0 + t * 0.5));
+    vec3 c = mix(uA, uB, clamp(d * 3.0 + fi * 0.25, 0.0, 1.0));
+    col += c * curtain * rays * (0.55 - fi * 0.12) * uIntensity;
+  }
+
+  // Ufuktaki dağ silueti
+  float ridge = 0.16 + 0.06 * fbm(vec2(p.x * 2.5, 1.7)) + 0.03 * fbm(vec2(p.x * 9.0, 4.0));
+  float m = smoothstep(ridge + 0.003, ridge - 0.003, uv.y);
+  col = mix(col, vec3(0.006, 0.01, 0.02) + uA * 0.02, m);
+
+  col = pow(col, vec3(0.9));
+  gl_FragColor = vec4(col, 1.0);
+}`, {
+  uA: { value: new THREE.Vector3() },
+  uB: { value: new THREE.Vector3() },
+  uIntensity: { value: 1 },
+  uStars: { value: 1 }
+});
+
+host.onProps(p => {
+  s.uniforms.uA.value.fromArray(hexToRgb(p.color));
+  s.uniforms.uB.value.fromArray(hexToRgb(p.color2));
+  s.uniforms.uIntensity.value = Number(p.intensity) || 1;
+  s.uniforms.uStars.value = p.stars === false ? 0 : 1;
+});
+
+host.loop(t => s.render(t));
+</script>
+</body>
+</html>
