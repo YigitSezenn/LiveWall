@@ -235,28 +235,54 @@ main { overflow: hidden; }
 .select::after { content: ''; position: absolute; right: 15px; top: 13px; width: 6px; height: 6px; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(45deg); pointer-events: none; }
 .select select option { background: #151827; color: var(--text); }
 
-.grid-scroll { overflow-y: auto; padding: 6px 14px 30px 26px; position: relative; }
+.grid-scroll { overflow-y: auto; padding: 22px 14px 40px 26px; position: relative; }
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
   gap: 18px;
-  perspective: 1400px;
 }
 
 /* ---------- Kart ---------- */
 .card {
-  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%; --lift: 0px;
+  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%; --lift: 0px; --s: 1; --px: 0px; --py: 0px; --dx: 0px; --dy: 0px;
   position: relative;
   display: block;
   text-align: left;
   border-radius: var(--r-tile);
   transform-style: preserve-3d;
-  transform: rotateX(var(--rx)) rotateY(var(--ry)) translateZ(var(--lift));
-  transition: transform .5s var(--ease-out);
+  /* Derinlik her kartın kendi merkezine göre: kenardaki kart öne çıkarken dışarı kaymaz */
+  transform: perspective(1000px) translate(var(--dx), var(--dy)) rotateX(var(--rx)) rotateY(var(--ry)) translateZ(var(--lift)) scale(var(--s));
+  transition: transform .6s var(--ease-out), opacity .45s, filter .45s;
   outline-offset: 4px;
 }
-.card.tilting { transition: transform .08s linear; }
-.card:hover { --lift: 18px; }
+/* Eğilme JS'te yaylı yumuşatılıyor; CSS geçişi sadece büyüme/itme için */
+.card.tilting { transition: opacity .45s, filter .45s; z-index: 2; }
+.card:hover { --lift: 46px; --s: 1.08; z-index: 2; }
+.card:active { --s: 1.02; --lift: 20px; }
+/* Biri öne çıkınca diğerleri geri çekilir */
+.grid.focusing .card:not(:hover) { --lift: -28px; opacity: .62; filter: saturate(.7) brightness(.85); }
+/* Kartın altında, eğime göre kayan yumuşak gölge */
+.card::before {
+  content: ''; position: absolute; left: 8%; right: 8%; top: 12%; height: 72%;
+  border-radius: 50%; background: var(--c, rgba(var(--accent-rgb), .8));
+  filter: blur(26px); opacity: 0; pointer-events: none;
+  transform: translate3d(calc(var(--px) * -2), calc(18px - var(--py) * 2), -60px);
+  transition: opacity .45s;
+}
+.card:hover::before { opacity: .45; }
+/* Kenarda fareyi takip eden ışık çizgisi */
+.card .thumb::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: radial-gradient(160px circle at var(--mx) var(--my), rgba(255, 255, 255, .9), var(--c, rgba(var(--accent-rgb), .8)) 40%, transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity .35s;
+}
+.card:hover .thumb::after { opacity: 1; }
+body.calm .card { --dx: 0px !important; --dy: 0px !important; }
+body.calm .card:hover { --lift: 0px; --s: 1; }
+body.calm .grid.focusing .card:not(:hover) { --lift: 0px; opacity: 1; filter: none; }
+body.calm .card::before, body.calm .card .thumb::after { display: none; }
 .card .thumb {
   display: block;
   position: relative;
@@ -274,8 +300,10 @@ main { overflow: hidden; }
 }
 .card .thumb video, .card .thumb iframe { opacity: 0; transition: opacity .45s; pointer-events: none; }
 .card .thumb .live { opacity: 1; }
-.card .thumb img { transition: transform .8s var(--ease-out); }
-.card:hover .thumb img { transform: scale(1.06); }
+.card .thumb img, .card .thumb video, .card .thumb iframe { transition: transform .8s var(--ease-out), opacity .45s; }
+/* Paralaks: görüntü eğimin tersine kayar, kart bir pencere gibi derin görünür */
+.card:hover .thumb img, .card:hover .thumb video, .card:hover .thumb iframe { transform: scale(1.14) translate(var(--px), var(--py)); }
+.card.tilting .thumb img, .card.tilting .thumb video, .card.tilting .thumb iframe { transition: opacity .45s; }
 .card .glare {
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(circle at var(--mx) var(--my), rgba(255, 255, 255, .22), transparent 55%);
@@ -293,7 +321,10 @@ main { overflow: hidden; }
   background: rgba(6, 7, 13, .62); backdrop-filter: blur(8px);
   color: rgba(255, 255, 255, .85);
   transform: translateZ(20px);
+  transition: transform .5s var(--ease-out);
 }
+.card:hover .kind { transform: translateZ(40px) translate(calc(var(--px) * -1.2), calc(var(--py) * -1.2)); }
+.card:hover .title { transform: translateZ(30px); }
 .card .on {
   position: absolute; left: 8px; top: 8px;
   display: flex; align-items: center; gap: 6px;
@@ -305,12 +336,12 @@ main { overflow: hidden; }
 .card .on::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(79, 227, 161, .7); animation: beat 2.2s infinite; }
 @keyframes beat { 0% { box-shadow: 0 0 0 0 rgba(79, 227, 161, .6); } 70% { box-shadow: 0 0 0 8px rgba(79, 227, 161, 0); } 100% { box-shadow: 0 0 0 0 rgba(79, 227, 161, 0); } }
 .card .missing { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(6, 7, 13, .72); color: var(--warn); font-size: var(--fs-xs); font-weight: 600; text-align: center; padding: 16px; }
-.card .title { display: block; margin: 10px 2px 0; font-size: var(--fs-sm); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateZ(10px); }
+.card .title { display: block; margin: 10px 2px 0; font-size: var(--fs-sm); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: translateZ(10px); transition: transform .5s var(--ease-out); }
 .card .sub { display: block; margin: 1px 2px 0; font-size: var(--fs-xs); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Açılış: kartlar derinlikten yükselir (tek, düzenli giriş anı) */
 .intro .card { animation: rise .8s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms + 120ms); }
-@keyframes rise { from { opacity: 0; transform: translateZ(-220px) translateY(30px) rotateX(18deg); } }
+@keyframes rise { from { opacity: 0; transform: perspective(1000px) translateZ(-220px) translateY(30px) rotateX(18deg); } }
 
 .empty { display: grid; place-items: center; text-align: center; padding: 60px 20px; color: var(--muted); }
 .empty h3 { margin: 18px 0 6px; font-size: var(--fs-lg); color: var(--text); font-weight: 700; }
@@ -717,50 +748,33 @@ body.calm .wave path { animation: none !important; }
 .ring-wrap:focus-visible { outline: 2px solid rgba(var(--accent-rgb), .7); outline-offset: 6px; border-radius: 24px; }
 
 /* ---------------------------------------------------------------- çevrimiçi kütüphane */
-.online-scroll { height: 100%; overflow-y: auto; padding: 26px 26px 40px 44px; }
-.online-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
-.online-head h1 { margin: 0 0 6px; font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.02em; }
-.online-head p { margin: 0; color: var(--muted); max-width: 62ch; }
-.online-search { width: 340px; flex: none; }
-.steam-page { height: 100%; display: flex; flex-direction: column; padding: 14px 26px 0 26px; }
-.steam-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 0 12px; }
-.steam-nav { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
-.steam-nav button { width: 32px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
-.steam-nav button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); color: var(--text); }
-.steam-nav button:disabled { opacity: .35; cursor: default; }
-.steam-nav svg { width: 16px; height: 16px; stroke-width: 2; }
-.steam-title { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
-.steam-title strong { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.steam-title small { color: var(--faint); font-size: var(--fs-xs, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#st-ext { width: 36px; padding: 0; justify-content: center; }
-#st-ext svg { width: 16px; height: 16px; stroke-width: 2; }
-.steam-progress { position: absolute; left: 0; right: 0; bottom: 6px; height: 2px; border-radius: 2px; overflow: hidden; opacity: 0; transition: opacity .3s; }
-.steam-progress::after { content: ""; position: absolute; inset: 0; width: 30%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: st-load 1.1s ease-in-out infinite; }
-.steam-progress.on { opacity: 1; }
-@keyframes st-load { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-.steam-host { flex: 1; min-height: 0; border-radius: 14px 14px 0 0; background: #1b2838; display: grid; place-items: center; color: rgba(255, 255, 255, .55); overflow: hidden; }
-.steam-host p { margin: 0; }
-/* Steam görünümü içerik alanını örttüğü için bildirimler alt çubuğa iner */
-body.steam-on .toasts { bottom: 10px; right: 230px; }
-.online-state { padding: 40px 0; color: var(--muted); display: flex; align-items: center; gap: 16px; }
-.online-state p { margin: 0; }
-.online-card .thumb { position: relative; }
-.online-card .badges { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
-.online-card .badges span { padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: rgba(6, 7, 13, .65); backdrop-filter: blur(8px); color: rgba(255, 255, 255, .85); }
-.online-card .owned { position: absolute; left: 8px; top: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: rgba(6, 7, 13, .6); backdrop-filter: blur(8px); color: rgba(255, 255, 255, .85); }
-.online-card .dl-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .08); opacity: 0; transition: opacity .2s; }
-.online-card .dl-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .25s; }
-.online-card.downloading .dl-bar { opacity: 1; }
-.online-card .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.online-actions { display: flex; gap: 6px; margin-top: 8px; }
-.online-actions .btn { height: 30px; padding: 0 12px; font-size: var(--fs-xs); }
-.online-actions .btn small { color: var(--faint); font-weight: 600; margin-left: 4px; }
-.online-actions .btn.go { background: linear-gradient(100deg, var(--accent), var(--accent-2)); border: 0; color: var(--on-accent, #fff); }
-.online-card.skel .thumb { background: linear-gradient(100deg, rgba(255,255,255,.03) 30%, rgba(255,255,255,.07) 50%, rgba(255,255,255,.03) 70%) 0 0 / 300% 100%; animation: skel 1.4s linear infinite; }
-.online-card.skel .title, .online-card.skel .sub { display: block; height: 11px; border-radius: 6px; background: rgba(255, 255, 255, .05); margin-top: 10px; width: 70%; }
-.online-card.skel .sub { width: 45%; }
 @keyframes skel { to { background-position: -300% 0; } }
-body.calm .online-card.skel .thumb { animation: none; }
 .credit { margin: 8px 0 0; color: var(--muted); font-size: var(--fs-xs, 12px); }
 .linkish { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
 .linkish:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Pixabay sekmesi (sayfa C# tarafında ayrı WebView2'de, #web-host'un üstünde) ---------- */
+.web-page { height: 100%; display: flex; flex-direction: column; padding: 14px 26px 0 26px; }
+.web-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 0 12px; }
+.web-nav { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line); }
+.web-nav button { width: 32px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
+.web-nav button:hover:not(:disabled) { background: rgba(255, 255, 255, .08); color: var(--text); }
+.web-nav button:disabled { opacity: .35; cursor: default; }
+.web-nav svg, #st-ext svg { width: 16px; height: 16px; stroke-width: 2; }
+.web-title { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+.web-title strong { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.web-title small { color: var(--faint); font-size: var(--fs-xs, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#st-ext { width: 36px; padding: 0; justify-content: center; }
+.web-progress { position: absolute; left: 0; right: 0; bottom: 6px; height: 2px; border-radius: 2px; overflow: hidden; opacity: 0; transition: opacity .3s; }
+.web-progress::after { content: ""; position: absolute; inset: 0; width: 30%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: st-load 1.1s ease-in-out infinite; }
+.web-progress.on { opacity: 1; }
+@keyframes st-load { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.web-host { flex: 1; min-height: 0; border-radius: 14px 14px 0 0; background: #12141e; display: grid; place-items: center; color: rgba(255, 255, 255, .55); overflow: hidden; }
+.web-host p { margin: 0; }
+.web-dl { display: flex; flex-direction: column; gap: 4px; width: 210px; font-size: var(--fs-xs, 12px); color: var(--muted); }
+.web-dl[hidden] { display: none; }
+.web-dl .bar { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.web-dl .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width .25s; }
+.web-dl .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Pixabay görünümü içerik alanını örttüğü için bildirimler alt çubuğa iner */
+body.web-on .toasts { bottom: 10px; right: 230px; }

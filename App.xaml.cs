@@ -140,7 +140,6 @@ public partial class App : System.Windows.Application
 
         BuildTray();
         Music.Init();
-        SteamWorkshop.StartWatching();
         CreateWindows();
 
         // 2 saniyede bir ucuz kontrol: CPU'yu fark edilir seviyede yemez.

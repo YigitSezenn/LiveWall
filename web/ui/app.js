@@ -44,7 +44,7 @@ function onHost(m) {
       if (S.selected && !findItem(S.selected)) S.selected = null;
       if (S.plSelected && !S.data.playlists.some(p => p.id === S.plSelected)) S.plSelected = null;
       renderAll();
-      if (S.tab === 'online') syncSteamView();
+      if (S.tab === 'online') syncWebView();
       if (!S.booted) boot();
       break;
     case 'status':
@@ -68,10 +68,11 @@ function onHost(m) {
         renderDetail(true);
       }
       break;
-    case 'steamNav':
-      onSteamNav(m);
+    case 'browseNav':
+      onWebNav(m);
       break;
-    case 'steamImported':
+    case 'download':
+      onDownload(m);
       break;
     case 'plCreated':
       S.plSelected = m.id;
@@ -303,7 +304,7 @@ function switchTab(tab, then) {
   closeMenu();
   if (tab === 'discover') { renderDiscover(); startRing(); } else stopRing();
   if (tab === 'online') openOnline();
-  else { document.body.classList.remove('steam-on'); send('steamView', { show: false }); }
+  else { document.body.classList.remove('web-on'); send('browseView', { show: false }); }
   if (tab === 'playlists') renderPlaylists();
   if (tab === 'installed') applySelectionAccent();
   if (tab !== 'installed') pauseDetailMedia(); else resumeDetailMedia();
@@ -438,25 +439,84 @@ function refreshActiveBadges() {
   }
 }
 
-/** Kart: fareyle 3D eğilme + parlama, bekleyince canlı önizleme. */
+/**
+ * Kart: üzerine gelince büyüyüp öne çıkar, fareyi yaylı bir hareketle takip ederek eğilir (görüntü tersine
+ * kayar: paralaks), komşu kartlar geri çekilip ondan uzağa itilir. Bekleyince canlı önizleme oynar.
+ */
 function bindCardMotion(card, it) {
+  const st = { x: 0.5, y: 0.5, cx: 0.5, cy: 0.5, raf: 0, on: false };
+  const calm = () => document.body.classList.contains('calm');
+
+  const frame = () => {
+    // Kritik sönümlü yay yerine basit üstel yaklaşım: kare hızından bağımsız olmasa da 60/30 FPS'te yumuşak.
+    st.cx += (st.x - st.cx) * 0.16;
+    st.cy += (st.y - st.cy) * 0.16;
+    const dx = st.cx - 0.5, dy = st.cy - 0.5;
+    card.style.setProperty('--ry', (dx * 22).toFixed(2) + 'deg');
+    card.style.setProperty('--rx', (-dy * 16).toFixed(2) + 'deg');
+    card.style.setProperty('--px', (-dx * 14).toFixed(1) + 'px');
+    card.style.setProperty('--py', (-dy * 10).toFixed(1) + 'px');
+    card.style.setProperty('--mx', (st.cx * 100).toFixed(1) + '%');
+    card.style.setProperty('--my', (st.cy * 100).toFixed(1) + '%');
+    const settled = Math.abs(st.x - st.cx) < 0.002 && Math.abs(st.y - st.cy) < 0.002;
+    if (st.on || !settled) st.raf = requestAnimationFrame(frame);
+    else { st.raf = 0; card.classList.remove('tilting'); }
+  };
+  const kick = () => { if (!st.raf) st.raf = requestAnimationFrame(frame); };
+
   card.addEventListener('pointermove', e => {
-    if (document.body.classList.contains('calm')) return;
+    if (calm()) return;
     const r = card.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    st.x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    st.y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
     card.classList.add('tilting');
-    card.style.setProperty('--ry', ((x - 0.5) * 16).toFixed(2) + 'deg');
-    card.style.setProperty('--rx', ((0.5 - y) * 12).toFixed(2) + 'deg');
-    card.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
-    card.style.setProperty('--my', (y * 100).toFixed(1) + '%');
+    kick();
   });
-  card.addEventListener('pointerenter', () => startPreview(card, it));
+  card.addEventListener('pointerenter', () => {
+    startPreview(card, it);
+    if (calm()) return;
+    st.on = true;
+    pushNeighbors(card);
+  });
   card.addEventListener('pointerleave', () => {
-    card.classList.remove('tilting');
-    card.style.setProperty('--rx', '0deg');
-    card.style.setProperty('--ry', '0deg');
+    st.on = false;
+    st.x = st.y = 0.5; // yay merkeze geri döner
+    kick();
     stopPreview(card);
+    releaseNeighbors(card);
   });
+}
+
+/** Üzerine gelinen kartın komşularını ondan uzağa iter; etki uzaklıkla azalır. */
+function pushNeighbors(card) {
+  const grid = card.parentElement;
+  if (!grid) return;
+  grid._hot = card;
+  grid.classList.add('focusing');
+  clearTimeout(grid._release);
+  const a = card.getBoundingClientRect();
+  const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  for (const c of grid.children) {
+    if (c === card) { c.style.setProperty('--dx', '0px'); c.style.setProperty('--dy', '0px'); continue; }
+    const b = c.getBoundingClientRect();
+    const vx = b.left + b.width / 2 - ax, vy = b.top + b.height / 2 - ay;
+    const d = Math.hypot(vx, vy) || 1;
+    const f = 22 * Math.max(0, 1 - d / (a.width * 2.6)); // yakındakiler ~20px, uzaktakiler hiç
+    c.style.setProperty('--dx', (vx / d * f).toFixed(1) + 'px');
+    c.style.setProperty('--dy', (vy / d * f).toFixed(1) + 'px');
+  }
+}
+function releaseNeighbors(card) {
+  const grid = card.parentElement;
+  if (!grid) return;
+  if (grid._hot === card) grid._hot = null;
+  // Kartlar arasında geçerken titremesin: kısa bekle, bu arada başka karta girildiyse bırakma.
+  clearTimeout(grid._release);
+  grid._release = setTimeout(() => {
+    if (grid._hot) return;
+    grid.classList.remove('focusing');
+    for (const c of grid.children) { c.style.setProperty('--dx', '0px'); c.style.setProperty('--dy', '0px'); }
+  }, 60);
 }
 
 function makeFrame(src, sandboxed) {
@@ -1517,11 +1577,11 @@ function modal({ title, text, input, ok = 'Tamam', danger, validate, onOk }) {
     </div>`;
   const opener = document.activeElement;
   back.hidden = false;
-  syncSteamView(); // Steam görünümü modalın üstünü örtmesin
+  syncWebView(); // Pixabay görünümü modalın üstünü örtmesin
   const inp = $('input', back);
   const close = () => {
     back.hidden = true;
-    syncSteamView();
+    syncWebView();
     back.innerHTML = '';
     if (opener?.isConnected) opener.focus();   // odağı açan öğeye geri ver
   };
@@ -1609,34 +1669,41 @@ if (!wv) {
   $('#status .text').textContent = 'LiveWall uygulamasına bağlı değil';
 }
 
+// ---------------------------------------------------------------- Pixabay
+// Pixabay'in video sayfası C# tarafında ayrı bir WebView2'de açılır ve #web-host alanının üstüne yerleştirilir.
+// Bu sayfa alanın konumunu bildirir, gezinme düğmelerini ve indirme ilerlemesini yönetir.
 
-// ---------------------------------------------------------------- Steam Atölyesi
-// Steam'in kendi Atölye sayfası C# tarafında ayrı bir WebView2'de açılır ve #steam-host alanının üstüne
-// yerleştirilir. Bu sayfa sadece alanın konumunu/boyutunu bildirir ve gezinme düğmelerini yönetir.
-
-function steamVisible() {
+function webVisible() {
   return S.tab === 'online' && !document.hidden && $('#modal').hidden;
 }
-function syncSteamView() {
-  if (!steamVisible()) { send('steamView', { show: false }); return; }
-  const r = $('#steam-host').getBoundingClientRect();
-  send('steamView', { show: true, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+function syncWebView() {
+  if (!webVisible()) { send('browseView', { show: false }); return; }
+  const r = $('#web-host').getBoundingClientRect();
+  send('browseView', { show: true, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
 }
 function openOnline() {
-  document.body.classList.add('steam-on');
-  syncSteamView();
-  setTimeout(syncSteamView, 400); // sayfa geçiş animasyonu bitince kesin konum
+  document.body.classList.add('web-on');
+  syncWebView();
+  setTimeout(syncWebView, 400); // sayfa geçiş animasyonu bitince kesin konum
 }
-new ResizeObserver(() => { if (S.tab === 'online') syncSteamView(); }).observe($('#steam-host'));
-document.addEventListener('visibilitychange', syncSteamView);
+new ResizeObserver(() => { if (S.tab === 'online') syncWebView(); }).observe($('#web-host'));
+document.addEventListener('visibilitychange', syncWebView);
 
-function onSteamNav(m) {
+function onWebNav(m) {
   $('#st-back').disabled = !m.canBack;
   $('#st-forward').disabled = !m.canForward;
   $('#st-progress').classList.toggle('on', !!m.loading);
-  if (m.title) $('#st-title').textContent = m.title.replace(/^Steam (Workshop|Atölyesi)::\s*/i, '') || 'Steam Atölyesi';
+  if (m.title) $('#st-title').textContent = m.title.split(/\s[-|–·]\s/)[0].trim() || 'Pixabay videoları';
+}
+function onDownload(m) {
+  const box = $('#web-dl');
+  if (!m.name) { if (!m.active) box.hidden = true; return; }
+  box.hidden = false;
+  const pct = m.total > 0 ? Math.min(100, Math.round(m.got / m.total * 100)) : null;
+  $('.bar i', box).style.width = (pct ?? 30) + '%';
+  const mb = x => (x / 1048576).toFixed(1);
+  $('.txt', box).textContent = `İndiriliyor: ${m.name} · ${pct != null ? pct + '%' : mb(m.got) + ' MB'}${m.active > 1 ? ` (+${m.active - 1})` : ''}`;
 }
 
 for (const [id, action] of [['#st-back', 'back'], ['#st-forward', 'forward'], ['#st-reload', 'reload'], ['#st-home', 'home'], ['#st-ext', 'external']])
-  $(id).addEventListener('click', () => send('steamNav', { action }));
-$('#steam-import').addEventListener('click', () => send('steamImport'));
+  $(id).addEventListener('click', () => send('browseNav', { action }));

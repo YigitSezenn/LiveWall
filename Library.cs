@@ -33,9 +33,9 @@ internal sealed class LibraryItem : INotifyPropertyChanged
     /// <summary>Sahneye özel özellikler (renk, hız, yoğunluk...).</summary>
     public Dictionary<string, JsonElement> Props { get; set; } = new();
 
-    /// <summary>Çevrimiçi kütüphaneden gelenler: yazar ve lisans (CC lisansları atıf ister).</summary>
+    /// <summary>Yazar ve lisans (eski sürümlerde çevrimiçi eklenenler; CC lisansları atıf ister).</summary>
     public string? Credit { get; set; }
-    /// <summary>Kaynak sayfası (sadece commons.wikimedia.org).</summary>
+    /// <summary>Kaynak sayfası (eski sürümlerde çevrimiçi eklenen öğeler için).</summary>
     public string? SourceUrl { get; set; }
 
     [JsonIgnore]

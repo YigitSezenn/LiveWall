@@ -67,7 +67,6 @@ public partial class MainWindow : Window
         };
         Loaded += async (_, _) => await InitWebAsync();
         _app.StatusChanged += OnStatusChanged;
-        SteamWorkshop.Imported += OnSteamImported;
         _app.WallpaperFailed += OnWallpaperFailed;
     }
 
@@ -109,7 +108,6 @@ public partial class MainWindow : Window
     {
         _closed = true;
         _app.StatusChanged -= OnStatusChanged;
-        SteamWorkshop.Imported -= OnSteamImported;
         _app.WallpaperFailed -= OnWallpaperFailed;
         if (_saveTimer.IsEnabled)
         {
@@ -117,7 +115,7 @@ public partial class MainWindow : Window
             Library.Save();
         }
         _thumbCache.Clear();
-        DisposeSteamView();
+        DisposeBrowseView();
         try { Web.Dispose(); } catch { /* önemli değil */ }
         _core = null;
         base.OnClosed(e);
@@ -284,10 +282,6 @@ public partial class MainWindow : Window
             ["settings"] = settings,
             ["status"] = BuildStatus(),
             ["maximized"] = WindowState == WindowState.Maximized,
-            ["steam"] = new JsonObject
-            {
-                ["installed"] = SteamWorkshop.IsWallpaperEngineInstalled(),
-            },
             ["version"] = "1.1"
         };
     }
@@ -331,10 +325,9 @@ public partial class MainWindow : Window
                 case "setting": OnSetting(m); break;
                 case "pause": _app.TogglePause(); break;
                 case "music": OnMusic(m); break;
-                case "steamView": OnSteamView(m); break;
-                case "steamNav": OnSteamNav(Str(m, "action")); break;
-                case "steamImport": OnSteamImport(Str(m, "id")); break;
                 case "openSource": OpenSource(Str(m, "id")); break;
+                case "browseView": OnBrowseView(m); break;
+                case "browseNav": OnBrowseNav(Str(m, "action")); break;
                 case "next": _app.NextWallpaper(); OnStatusChanged(); break;
                 case "openFolder": OpenFolder(); break;
                 case "openLog": OpenLog(); break;
@@ -631,34 +624,17 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo(Log.FilePath) { UseShellExecute = true });
     }
 
-    // ---------- Çevrimiçi kütüphane ----------
-
-    private void OnSteamImport(string? id)
-    {
-        var (added, unsupported) = SteamWorkshop.Import(id != null && SteamWorkshop.IsValidId(id) ? new[] { id } : null);
-        PushState();
-        if (added > 0) Toast(added == 1 ? "Steam Atölyesi'nden kütüphaneye eklendi" : $"{added} Atölye öğesi kütüphaneye eklendi", "ok");
-        else if (id != null && unsupported > 0) Toast("Bu öğe Wallpaper Engine'e özel sahne türünde; LiveWall oynatamıyor.", "error");
-        else if (id != null) Toast("Steam henüz indirmedi. Abone olduktan sonra birkaç saniye bekle.", "info");
-        else Toast(unsupported > 0 ? $"Yeni öğe yok ({unsupported} öğe desteklenmeyen türde)." : "İçe aktarılacak yeni öğe yok.", "info");
-        Post(new JsonObject { ["type"] = "steamImported" });
-    }
-
-    private void OnSteamImported(int added)
-    {
-        PushState();
-        Toast(added == 1 ? "Abone olduğun Atölye öğesi kütüphaneye eklendi" : $"{added} Atölye öğesi kütüphaneye eklendi", "ok");
-        Post(new JsonObject { ["type"] = "steamImported" });
-    }
-
     private static void OpenUrl(string url) =>
         Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 
+    /// <summary>Kütüphane öğesinin kaynak sayfası (eski sürümlerde çevrimiçi eklenenler için).</summary>
     private static void OpenSource(string? id)
     {
+        string[] hosts = { "commons.wikimedia.org", "images.nasa.gov", "www.pexels.com", "pixabay.com", "coverr.co" };
         var it = Library.Find(id);
-        if (it == null || SteamWorkshop.IdOf(it) is not { } sid) return;
-        OpenUrl(SteamWorkshop.PageUrl(sid));
+        if (it?.SourceUrl is { } s && Uri.TryCreate(s, UriKind.Absolute, out var u) &&
+            u.Scheme == Uri.UriSchemeHttps && Array.Exists(hosts, h => u.Host.Equals(h, StringComparison.OrdinalIgnoreCase)))
+            OpenUrl(u.AbsoluteUri);
     }
 
     private static void Reveal(string? id)

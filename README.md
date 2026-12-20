@@ -15,11 +15,13 @@ dotnet run -c Release
 ## Özellikler
 
 **Arayüz (v1.0: WebView2 + HTML/CSS + Three.js)**
-- Çerçevesiz pencere; sekmeler: Yüklü, Keşfet, Çevrimiçi, Oynatma listeleri, Ayarlar
+- Çerçevesiz pencere; sekmeler: Yüklü, Keşfet, Pixabay, Oynatma listeleri, Ayarlar
 - Ortam ışığı arka planı: seçili duvar kağıdının kendisi arayüzü aydınlatır (YouTube'un ambient
   modu gibi; görüntü 48 piksele indirilip yavaşça kayan ışık olarak çizilir), üstünde ince gren ve
   Bayer titreme. Tek WebGL2 shader, yarım çözünürlük, 30 FPS.
-- Kartlar fareyle 3D eğilir; üzerinde bekleyince video/sahne canlı önizleme oynar
+- Kartlar: üzerine gelince büyüyüp öne çıkar, fareyi yaylı hareketle takip ederek eğilir (görüntü paralaksla
+  kayar, kenarda ışık çizgisi, altta renkli gölge); komşu kartlar geri çekilip uzağa itilir. Bekleyince
+  video/sahne canlı önizleme oynar. "Hareketi azalt" açıkken kapalıdır.
 - Sağ panel: eğik, yansımalı canlı önizleme ekranı + özellikler (yerleşim, ses, hız, sahne ayarları)
 - Keşfet: hazır sahneler 3D halkada; fareyle sağa sola sürükle, tekerlekle çevir, tıkla
 - Sağ tık menüsü, yeniden adlandırma (başlığa çift tık), sürükle-bırak ekleme
@@ -33,13 +35,12 @@ dotnet run -c Release
   Okyanus, Yağmurlu Cam, Parçacık Ağı, Kristal Çekirdek, Ateş Böcekleri ve anime tarzı iki özgün
   sahne: **Sakura Gecesi**, **Yaz Akşamı**); renk, hız, yoğunluk ayarlanır
 
-**Steam Atölyesi** (Atölye sekmesi): Steam'in kendi Wallpaper Engine Atölyesi sayfası uygulamanın içinde
-açılır (ayrı bir WebView2; geri/ileri/yenile/ana sayfa düğmeleriyle). API anahtarı gerekmez: Steam'e bu
-sayfada giriş yapılır (oturum hatırlanır) ve "Abone ol"a doğrudan basılır. Dosyayı Steam istemcisi indirir;
-LiveWall Atölye klasörünü (`steamapps\workshop\content\431960`) izler ve yeni gelen video/web öğesini
-kütüphaneye kendisi ekler. "İndirilenleri içe aktar" önceki abonelikleri ekler. Sayfa sadece Steam alan
-adlarında gezinir, dış bağlantılar varsayılan tarayıcıda açılır. Wallpaper Engine'in "scene" türü kendi
-paket biçiminde olduğu için oynatılamaz; abonelik için Steam hesabında Wallpaper Engine olmalı.
+
+**Pixabay sekmesi**: Pixabay'in video sayfası uygulamanın içinde açılır (geri/ileri/yenile/ana sayfa düğmeleriyle).
+Hesap ya da API anahtarı gerekmez. Sitede "Download"a basınca LiveWall dosyayı `Videolar\LiveWall` klasörüne
+indirir, sayfadaki bağlantıdan videonun adını bulur ve kütüphaneye ekler; ilerleme üst çubukta görünür.
+Çerez bandında otomatik olarak "Tümünü reddet" seçilir. Sayfa sadece pixabay.com'da gezinir, dış bağlantılar
+varsayılan tarayıcıda açılır. Pixabay lisansı videoların ücretsiz kullanımına izin verir.
 
 **Arka plan müziği**: dört klasik kayıt (Satie, Chopin, Bach, Beethoven; kamu malı / CC0,
 Wikimedia Commons'tan). Alt çubuktaki düğmeyle duraklat/sürdür, tepsiden ya da Ayarlar > Müzik'ten
@@ -103,9 +104,17 @@ sonra `http://localhost:9222` adresinden arayüz ve sahne sayfaları incelenebil
 - Kütüphane ve listeler: `%AppData%\LiveWall\library.json` (dosyaları kopyalamaz, sadece yolları tutar)
 - Günlük: `%AppData%\LiveWall\log.txt`
 
-## Yayınlama
+## Kurulum dosyası
+
+`dist\LiveWall-Setup-<sürüm>.exe`: tek dosyalık kurulum. .NET kurulu olmasını gerektirmez (uygulama kendi
+çalışma zamanıyla gelir). Yönetici izni istemeden kullanıcıya kurulur; Başlat menüsü kısayolu, isteğe bağlı
+masaüstü kısayolu ve "Windows açılınca başlat" seçeneği vardır. Kaldırıcı sadece kendi başlangıç kaydını siler.
+WebView2 Runtime yoksa (Windows 10'un eski kurulumları) indirme sayfasını önerir.
+
+Üretmek için ([Inno Setup 6](https://jrsoftware.org/isinfo.php) gerekir):
 ```
-dotnet publish -c Release -r win-x64 --self-contained false -o publish
+dotnet publish LiveWall.csproj -c Release -r win-x64 --self-contained true -o publish
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer\LiveWall.iss
 ```
 
 ## Bilinen sınırlar
@@ -117,5 +126,4 @@ dotnet publish -c Release -r win-x64 --self-contained false -o publish
 - Web duvar kağıdı duraklatılınca (kullanıcı veya otomatik) görüntü siyaha döner, çünkü
   WebView2'yi askıya almak için gizlemek gerekir. "Devam et" deyince geri gelir.
 - Kilit ekranı duvar kağıdı bu yöntemle yapılamaz.
-- Atölye içeriği sadece senin Steam aboneliklerinden gelir; LiveWall Steam'den kendisi dosya indirmez.
 - Arayüz ikonları: Lucide (github.com/lucide-icons/lucide, ISC lisansı).
