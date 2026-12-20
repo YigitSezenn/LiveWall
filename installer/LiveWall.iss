@@ -5,7 +5,7 @@
 ; Çıktı: dist\LiveWall-Setup-<sürüm>.exe
 
 #define AppName "LiveWall"
-#define AppVersion "1.1.2"
+#define AppVersion "1.1.3"
 #define AppExe "LiveWall.exe"
 
 [Setup]

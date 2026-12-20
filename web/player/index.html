@@ -10,55 +10,167 @@
     position: fixed; inset: 0; width: 100%; height: 100%;
     object-fit: cover; display: none; background: #000;
   }
+  /* Yedek video ekranda ama görünmez: ilk karesi çözülmüş halde bekler. */
+  video.standby { opacity: 0; z-index: 0; }
+  video.active { opacity: 1; z-index: 1; }
+  video.incoming { opacity: 0; z-index: 2; }
 </style>
 </head>
 <body>
-<video id="v" muted playsinline loop preload="auto" disablepictureinpicture></video>
+<video id="v0" class="active" muted playsinline preload="auto" disablepictureinpicture></video>
+<video id="v1" class="standby" muted playsinline preload="auto" disablepictureinpicture></video>
 <img id="i" alt="" decoding="async">
 <script>
 // Masaüstü oynatıcısı. Ayarlar adresin # kısmında (ilk açılış) ve
 // chrome.webview mesajıyla ({type:'player', ...}) gelir.
-const v = document.getElementById('v');
+//
+// Yumuşak döngü: çoğu video döngü için çekilmediğinden son kare ilk kareyi tutmaz ve
+// <video loop> başa dönerken görüntü bir anda sıçrar (durup yeniden başlıyor gibi görünür).
+// Bunun yerine iki video var: biri oynarken diğeri aynı dosyayı başında bekler. Etkin
+// video bitmeden FADE saniye önce yedek baştan oynamaya başlar ve üstte yavaşça belirir;
+// geçiş bitince eskisi arkada başa sarılıp sıradaki tur için hazırlanır.
+const FADE = 0.8;       // geçiş süresi (sn, gerçek zaman)
+const vids = [document.getElementById('v0'), document.getElementById('v1')];
 const img = document.getElementById('i');
 const send = m => { try { chrome.webview.postMessage(m); } catch { /* tarayıcıda deneme */ } };
 let cur = {};
+let act = 0;            // etkin (alttaki, oynayan) videonun sırası
+let fading = false;     // yedek şu anda üstte beliriyor mu
+const active = () => vids[act];
+const standby = () => vids[1 - act];
+
+function playVideo(el) {
+  el.play().catch(() => { el.muted = true; el.play().catch(() => {}); });
+}
+
+function setVideoProps(p) {
+  for (const el of vids) {
+    el.style.objectFit = p.fit || 'cover';
+    // Ses WebView2 tarafında (IsMuted) kapatılır; sayfa sesi açık tutar ki ses düzeyi çalışsın.
+    el.muted = false;
+    el.volume = Math.min(1, Math.max(0, p.volume ?? 0.5));
+    el.playbackRate = p.speed || 1;
+  }
+}
+
+function fadeTime(el) {
+  // Çok kısa videolarda geçiş videonun dörtte birini geçmesin.
+  const d = el.duration / (el.playbackRate || 1);
+  return Math.min(FADE, d / 4);
+}
+
+// Etkin videonun sonuna az kaldı: yedeği baştan başlat ve üstte belirt.
+function startFade() {
+  if (fading || cur.paused) return;
+  const a = active(), b = standby();
+  if (b.readyState < 2) return;       // yedek hazır değil: sona gelince başa sarılır
+  fading = true;
+  b.className = 'incoming';
+  b.style.transition = 'none';
+  b.style.opacity = '0';
+  playVideo(b);
+  // Yedeğin ilk karesi gerçekten ekrana gelince belirmeye başla (oynatma gecikmesi gizlenir).
+  const go = () => {
+    if (!fading || b !== standby()) return;
+    const t = Math.max(0.05, (a.duration - a.currentTime) / (a.playbackRate || 1));
+    b.style.transition = `opacity ${t}s linear`;
+    b.style.opacity = '1';
+  };
+  if (b.requestVideoFrameCallback) b.requestVideoFrameCallback(go); else go();
+}
+
+// Etkin video bitti: yedek artık tamamen görünür, roller değişir.
+function finishFade() {
+  const a = active(), b = standby();
+  if (!fading) {                      // geçiş yapılamadıysa eski yöntem: başa sar
+    a.currentTime = 0;
+    if (!cur.paused) playVideo(a);
+    return;
+  }
+  fading = false;
+  act = 1 - act;
+  b.style.transition = 'none';
+  b.style.opacity = '';
+  b.className = 'active';
+  a.className = 'standby';
+  a.pause();
+  a.currentTime = 0;                  // arkada başa sar, ilk kareyi hazırla
+  watch();
+}
+
+function resetFade() {
+  fading = false;
+  for (const el of vids) { el.style.transition = 'none'; el.style.opacity = ''; }
+  active().className = 'active';
+  standby().className = 'standby';
+}
+
+// Her karede kalan süreyi kontrol et.
+let watching = null;    // izlenen video: aynı videoya ikinci izleyici kurulmasın
+function watch() {
+  const el = active();
+  if (!el.requestVideoFrameCallback || watching === el) return;
+  watching = el;
+  el.requestVideoFrameCallback((now, meta) => {
+    watching = null;
+    if (el !== active()) return;
+    check(el, meta.mediaTime);
+    watch();
+  });
+}
+
+function check(el, mt) {
+  const d = el.duration;
+  if (!fading && isFinite(d) && d > 0 && (d - mt) / (el.playbackRate || 1) <= fadeTime(el)) startFade();
+}
+
+for (const el of vids) {
+  el.addEventListener('ended', () => { if (el === active()) finishFade(); });
+  el.addEventListener('timeupdate', () => { if (el === active()) check(el, el.currentTime); });
+  el.addEventListener('loadedmetadata', () => {
+    if (el === active()) send({ type: 'opened', w: el.videoWidth, h: el.videoHeight });
+  });
+  el.addEventListener('error', () => {
+    // 4 = MEDIA_ERR_SRC_NOT_SUPPORTED: kodek/biçim (ör. HEVC/H.265, WMV) çözülemiyor
+    const unsupported = el.error?.code === 4;
+    send({ type: 'error', message: unsupported
+      ? 'Bu videonun biçimi oynatılamıyor (HEVC/H.265 ya da eski bir kodek olabilir). MP4 (H.264) veya WebM olarak kaydedip tekrar dene.'
+      : 'Video açılamadı: ' + (el.error?.message || 'dosya okunamadı') });
+  });
+}
 
 function apply(p) {
-  const el = p.kind === 'image' ? img : v;
-  (p.kind === 'image' ? v : img).style.display = 'none';
-  el.style.display = 'block';
-  el.style.objectFit = p.fit || 'cover';
-
   if (p.kind === 'image') {
+    for (const el of vids) el.style.display = 'none';
+    img.style.display = 'block';
+    img.style.objectFit = p.fit || 'cover';
     if (cur.src !== p.src) {
-      v.removeAttribute('src'); v.load();
+      resetFade();
+      for (const el of vids) { el.pause(); el.removeAttribute('src'); el.load(); }
       img.onload = () => send({ type: 'opened', w: img.naturalWidth, h: img.naturalHeight });
       img.onerror = () => send({ type: 'error', message: 'Resim açılamadı' });
       img.src = p.src;
     }
   } else {
+    img.style.display = 'none';
+    for (const el of vids) el.style.display = 'block';
     if (cur.src !== p.src) {
       img.removeAttribute('src');
-      v.src = p.src;
+      act = 0;
+      resetFade();
+      for (const el of vids) el.src = p.src;
     }
-    // Ses WebView2 tarafında (IsMuted) kapatılır; sayfa sesi açık tutar ki ses düzeyi çalışsın.
-    v.muted = false;
-    v.volume = Math.min(1, Math.max(0, p.volume ?? 0.5));
-    v.playbackRate = p.speed || 1;
-    if (p.paused) v.pause();
-    else v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
+    setVideoProps(p);
+    if (p.paused) {
+      for (const el of vids) el.pause();   // geçiş ortasındaysa ikisi birden durur
+    } else {
+      playVideo(active());
+      if (fading) playVideo(standby());
+      watch();
+    }
   }
   cur = p;
 }
-
-v.addEventListener('loadedmetadata', () => send({ type: 'opened', w: v.videoWidth, h: v.videoHeight }));
-v.addEventListener('error', () => {
-  // 4 = MEDIA_ERR_SRC_NOT_SUPPORTED: kodek/biçim (ör. HEVC/H.265, WMV) çözülemiyor
-  const unsupported = v.error?.code === 4;
-  send({ type: 'error', message: unsupported
-    ? 'Bu videonun biçimi oynatılamıyor (HEVC/H.265 ya da eski bir kodek olabilir). MP4 (H.264) veya WebM olarak kaydedip tekrar dene.'
-    : 'Video açılamadı: ' + (v.error?.message || 'dosya okunamadı') });
-});
 
 try {
   const h = decodeURIComponent(location.hash.slice(1));
