@@ -5,7 +5,7 @@
 ; Çıktı: dist\LiveWall-Setup-<sürüm>.exe
 
 #define AppName "LiveWall"
-#define AppVersion "1.1.1"
+#define AppVersion "1.1.2"
 #define AppExe "LiveWall.exe"
 
 [Setup]
@@ -57,9 +57,16 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Uygulamanın kendi "Güncelle" düğmesiyle başlatılan sessiz kurulum (/UPDATE=1): bitince yeni sürümü aç.
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: IsUpdate
 
 [Code]
 const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+function IsUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
 
 // Kaldırırken uygulamanın kendi yazdığı başlangıç kaydını da sil (ayarlardan açılmış olabilir), ama sadece bu
 // kurulumun exe'sini gösteriyorsa: aynı adı kullanan başka bir LiveWall kopyasının kaydına dokunma.

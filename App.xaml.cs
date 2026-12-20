@@ -591,6 +591,24 @@ public partial class App : System.Windows.Application
 
     // ---------- Çıkış ----------
 
+    /// <summary>
+    /// İndirilmiş kurulum dosyasını sessiz çalıştırıp uygulamayı kapatır. Kurulum (UPDATE=1 ile) bitince yeni sürümü açar.
+    /// Tek örnek kilidi önce bırakılır: kurulum onu "uygulama hâlâ açık" diye beklemesin.
+    /// </summary>
+    internal void InstallUpdateAndExit(string setupPath, string appDir)
+    {
+        Log.Write("Güncelleme kuruluyor: " + setupPath);
+        try { _mutex?.ReleaseMutex(); } catch (ApplicationException) { }
+        _mutex?.Dispose();
+        _mutex = null;
+        var psi = new System.Diagnostics.ProcessStartInfo(setupPath) { UseShellExecute = true };
+        foreach (var a in new[] { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/UPDATE=1",
+                                  "/DIR=" + appDir.TrimEnd('\\') })
+            psi.ArgumentList.Add(a);
+        System.Diagnostics.Process.Start(psi);
+        ExitApp();
+    }
+
     internal void ExitApp()
     {
         Log.Write("Çıkış.");

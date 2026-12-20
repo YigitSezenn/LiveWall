@@ -282,7 +282,8 @@ public partial class MainWindow : Window
             ["settings"] = settings,
             ["status"] = BuildStatus(),
             ["maximized"] = WindowState == WindowState.Maximized,
-            ["version"] = "1.1"
+            ["version"] = VersionText(CurrentVersion),
+            ["update"] = BuildUpdateState()
         };
     }
 
@@ -309,7 +310,8 @@ public partial class MainWindow : Window
         {
             switch (type)
             {
-                case "ready": PushState(); break;
+                case "ready": PushState(); StartUpdateChecks(); break;
+                case "appUpdate": OnAppUpdate(); break;
                 case "win": OnWindowCommand(Str(m, "action")); break;
                 case "resize": StartResize(Int(m, "dir") ?? 0); break;
                 case "apply": OnApply(m); break;

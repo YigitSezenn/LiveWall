@@ -778,3 +778,12 @@ body.calm .wave path { animation: none !important; }
 .web-dl .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Pixabay görünümü içerik alanını örttüğü için bildirimler alt çubuğa iner */
 body.web-on .toasts { bottom: 10px; right: 230px; }
+
+/* ---------- Güncelle düğmesi (alt çubuk) ---------- */
+.update-btn { height: 34px; padding: 0 16px; margin-right: 8px; gap: 7px; }
+.update-btn[hidden] { display: none; }
+.update-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.update-btn:disabled { cursor: progress; filter: saturate(.7); }
+.update-btn:not(:disabled) { animation: upd-glow 2.4s ease-in-out infinite; }
+@keyframes upd-glow { 50% { box-shadow: 0 0 0 4px rgba(var(--accent-rgb), .22), 0 10px 30px -10px rgba(var(--accent-rgb), .9); } }
+body.calm .update-btn { animation: none; }

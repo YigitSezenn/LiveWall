@@ -13,7 +13,7 @@
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <ApplicationIcon>Assets\LiveWall.ico</ApplicationIcon>
     <Product>LiveWall</Product>
   </PropertyGroup>

@@ -111,6 +111,12 @@ sonra `http://localhost:9222` adresinden arayüz ve sahne sayfaları incelenebil
 masaüstü kısayolu ve "Windows açılınca başlat" seçeneği vardır. Kaldırıcı sadece kendi başlangıç kaydını siler.
 WebView2 Runtime yoksa (Windows 10'un eski kurulumları) indirme sayfasını önerir.
 
+**Güncelleme**: uygulama açılışta ve 12 saatte bir GitHub'daki son sürüme bakar. Yeni sürüm varsa alt çubukta
+"Güncelle" düğmesi çıkar; basınca kurulum dosyası indirilir, GitHub'ın verdiği SHA-256 özetiyle doğrulanır,
+uygulama kapanıp sessizce güncellenir ve yeniden açılır. Kurulum dosyasıyla kurulmamış kopyada düğme sürüm
+sayfasını açar. Yeni sürüm yayınlarken `LiveWall.csproj`'daki `Version` ile `installer\LiveWall.iss`'teki
+`AppVersion` aynı olmalı, sürüm etiketi `v1.2.3` biçiminde ve kurulum dosyası sürüme ekli olmalı.
+
 Üretmek için ([Inno Setup 6](https://jrsoftware.org/isinfo.php) gerekir):
 ```
 dotnet publish LiveWall.csproj -c Release -r win-x64 --self-contained true -o publish

@@ -44,6 +44,7 @@ function onHost(m) {
       if (S.selected && !findItem(S.selected)) S.selected = null;
       if (S.plSelected && !S.data.playlists.some(p => p.id === S.plSelected)) S.plSelected = null;
       renderAll();
+      renderUpdate();
       if (S.tab === 'online') syncWebView();
       if (!S.booted) boot();
       break;
@@ -67,6 +68,11 @@ function onHost(m) {
       } else if (S.tab === 'installed') {
         renderDetail(true);
       }
+      break;
+    case 'appUpdate':
+      if (!S.data) break;
+      S.data.update = m.data;
+      renderUpdate();
       break;
     case 'browseNav':
       onWebNav(m);
@@ -1707,3 +1713,18 @@ function onDownload(m) {
 
 for (const [id, action] of [['#st-back', 'back'], ['#st-forward', 'forward'], ['#st-reload', 'reload'], ['#st-home', 'home'], ['#st-ext', 'external']])
   $(id).addEventListener('click', () => send('browseNav', { action }));
+
+// ---------------------------------------------------------------- Güncelleme
+// C# tarafı GitHub'daki son sürüme bakar; yeni sürüm varsa alt çubukta "Güncelle" düğmesi görünür.
+function renderUpdate() {
+  const u = S.data && S.data.update, b = $('#update');
+  b.hidden = !u;
+  if (!u) return;
+  const busy = u.pct >= 0;
+  b.disabled = busy;
+  $('span', b).textContent = busy ? (u.pct >= 100 ? 'Kuruluyor…' : `İndiriliyor %${u.pct}`) : `Güncelle (${u.version})`;
+  b.title = u.installable
+    ? `LiveWall ${u.version} hazır. Basınca indirilir, uygulama kapanıp güncellenir ve yeniden açılır.`
+    : `LiveWall ${u.version} çıktı. Basınca indirme sayfası açılır.`;
+}
+$('#update').addEventListener('click', () => send('appUpdate'));
