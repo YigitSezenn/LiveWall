@@ -15,7 +15,7 @@ dotnet run -c Release
 ## Özellikler
 
 **Arayüz (v1.0: WebView2 + HTML/CSS + Three.js)**
-- Çerçevesiz pencere; sekmeler: Yüklü, Keşfet, Pixabay, Oynatma listeleri, Ayarlar
+- Çerçevesiz pencere; sekmeler: Yüklü, Keşfet, Çevrimiçi, Oynatma listeleri, Ayarlar
 - Ortam ışığı arka planı: seçili duvar kağıdının kendisi arayüzü aydınlatır (YouTube'un ambient
   modu gibi; görüntü 48 piksele indirilip yavaşça kayan ışık olarak çizilir), üstünde ince gren ve
   Bayer titreme. Tek WebGL2 shader, yarım çözünürlük, 30 FPS.
@@ -36,7 +36,7 @@ dotnet run -c Release
   sahne: **Sakura Gecesi**, **Yaz Akşamı**); renk, hız, yoğunluk ayarlanır
 
 
-**Pixabay sekmesi**: Pixabay'in video sayfası uygulamanın içinde açılır (geri/ileri/yenile/ana sayfa düğmeleriyle).
+**Çevrimiçi sekmesi**: Pixabay'in video sayfası uygulamanın içinde açılır (geri/ileri/yenile/ana sayfa düğmeleriyle).
 Hesap ya da API anahtarı gerekmez. Sitede "Download"a basınca LiveWall dosyayı `Videolar\LiveWall` klasörüne
 indirir, sayfadaki bağlantıdan videonun adını bulur ve kütüphaneye ekler; ilerleme üst çubukta görünür.
 Çerez bandında otomatik olarak "Tümünü reddet" seçilir. Sayfa sadece pixabay.com'da gezinir, dış bağlantılar

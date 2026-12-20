@@ -534,12 +534,29 @@ public partial class App : System.Windows.Application
 
         _tray = new Forms.NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = TrayIcon(),
             Text = "LiveWall",
             ContextMenuStrip = menu,
             Visible = true
         };
         _tray.DoubleClick += (_, _) => ShowMain();
+    }
+
+    /// <summary>
+    /// Tepside LiveWall logosu: .ico içinden tepsi boyutuna (genelde 16, yüksek DPI'da 20-32 px) en uygun kare seçilir.
+    /// Dosya okunamazsa Windows'un varsayılan simgesi.
+    /// </summary>
+    private static Icon TrayIcon()
+    {
+        try
+        {
+            var res = GetResourceStream(new Uri("pack://application:,,,/Assets/LiveWall.ico"));
+            if (res != null)
+                using (res.Stream)
+                    return new Icon(res.Stream, Forms.SystemInformation.SmallIconSize);
+        }
+        catch (Exception ex) { Log.Write("Tepsi simgesi yüklenemedi: " + ex.Message); }
+        return SystemIcons.Application;
     }
 
     private void UpdateMusicMenu()

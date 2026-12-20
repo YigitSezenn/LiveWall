@@ -4,7 +4,7 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="LiveWall" Width="1320" Height="800" MinWidth="1000" MinHeight="640"
         Background="#06070D" WindowStyle="None" ResizeMode="CanResize"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen" Icon="Assets/LiveWall.ico">
 
     <!-- Çerçevesiz pencere: başlık çubuğu, sürükleme ve kenar boyutlandırma HTML arayüzünde. -->
     <WindowChrome.WindowChrome>

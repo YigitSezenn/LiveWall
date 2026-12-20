@@ -13,7 +13,7 @@
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <ApplicationIcon>Assets\LiveWall.ico</ApplicationIcon>
     <Product>LiveWall</Product>
   </PropertyGroup>
@@ -26,6 +26,8 @@
   <ItemGroup>
     <!-- Arayüz (HTML/JS/Three.js) ve hazır sahneler: exe'nin yanına kopyalanır. -->
     <Content Include="web\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Tepsi ve pencere simgesi (exe simgesiyle aynı dosya). -->
+    <Resource Include="Assets\LiveWall.ico" />
   </ItemGroup>
 
 </Project>
